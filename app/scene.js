@@ -199,7 +199,10 @@ const scene = (() => {
   }
 
   // { body } : astre à mettre au centre, '' pour revenir au noyau. alone : rien d'autre n'est demandé dans la phrase.
-  function order(text) {
+  function order(text) { // d'abord la phrase telle quelle, puis ses synonymes
+    const o = exact(text); if ((o && !o.pc?.seek && !(o.place && /^vire/.test(flat(text)))) || !globalThis.synonymes || !text) return o; for (const t of synonymes.variants(text)) { const r = exact(t); if (synonymes.sure(r)) return r; } return o;
+  }
+  function exact(text) {
     const n = flat(text), up = orb.body, ride = orb.vehicle; let m;
     // « lance la démo », « montre-moi une démonstration de tout ce que tu sais faire »
     if ((m = n.match(/^(?:(?:ok|bon|allez|vas y|oryon|orion|stp|tu peux|peux tu|est ce que tu peux) )*(?:(?:relance|lance|demarre|commence|joue|affiche|montre|fai[st]?|faire|start|play|show|arrete|stop|stoppe|coupe|quitte)[rsz]? )?(?:(?:moi|nous|me|toi|en|la|le|une|ta|the|a) )*(?:demo|demonstration|visite guidee)(?: (?:complete|generale|de tout|de l ia|de l appli|de l application|de toute l ia|de toi|d oryon|de tout ce que tu (?:sais|peux) faire|de ce que tu (?:sais|peux) faire|stp|s il te plait|maintenant|please))*$/))) return { body: '', demo: !/\b(?:arrete|stop|stoppe|coupe|quitte)[rsz]?\b/.test(n), alone: true };

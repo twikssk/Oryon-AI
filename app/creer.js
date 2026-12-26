@@ -19,7 +19,7 @@ const creer = (() => {
     const l = blocks(text).map((b) => ({ ...b, ext: extOf(b), name: nameIn(b) })).filter((b) => b.ext || b.name), real = l.filter((b) => b.ext !== 'sh' || /\b(?:bash|shell|linux|sh)\b/.test(flat(request))); if (!real.length) return [];
     const main = real.reduce((a, b) => (b.code.length > a.code.length ? b : a)); if (main.code.trim().length < 40) return []; const seen = new Set(), out = [];
     for (const b of real) { if (b !== main && !b.name) continue; let n = b.name.replace(/^\/+/, ''); if (n && b.ext && !new RegExp(`\\.(?:${b.ext}|${b.ext === 'yml' ? 'yaml' : b.ext}|txt|md|cfg|mjs)$`, 'i').test(n)) n = ''; if (!n) { if (b !== main) continue; n = `${slug(request) || (b.ext === 'html' ? 'page' : 'script')}.${b.ext || 'txt'}`; } const old = out.findIndex((x) => x.name.toLowerCase() === n.toLowerCase()); if (old >= 0) { if (b.code.length > out[old].text.length) out[old].text = b.code; continue; } out.push({ name: n, text: b.code }); }
-    return out.slice(0, 12);
+    const done = globalThis.projet ? projet.complete(out.slice(0, 9)) : out.slice(0, 12); return done;
   }
   // Le bloc en train de s'écrire (ou le dernier fini), pour le montrer en direct dans l'éditeur
   function live(text, request) {
@@ -34,7 +34,8 @@ const creer = (() => {
   // Sous la réponse : où est le fichier, et de quoi l'ouvrir
   function badge(m, again) {
     if (!m.made) return []; const box = el('div', 'made'), b = (t, f) => { const x = el('button', '', t); x.type = 'button'; x.onclick = f; return x; }, run = async (a) => { const r = await api.code(a, { root: m.made.root, path: m.made.files[0] }); if (r?.error) { said.textContent = r.error; } }, said = el('span', 'madeSaid'); const f = m.made.files, page = f.find((x) => /\.html?$/i.test(x));
-    box.append(el('b', '', m.made.undone ? 'Changement annulé' : m.made.changed ? `Fichier mis à jour : ${f[0]}` : f.length > 1 ? `${f.length} fichiers créés : ${f.join(', ')}` : `Fichier créé : ${f[0]}`), el('small', '', `Dans ${m.made.dir}`)); const acts = el('div', 'madeActs'); if (page) acts.append(b(/jeu|snake|tetris|game/i.test(page) ? 'Jouer' : 'Ouvrir la page', async () => { const r = await api.code('launch', { root: m.made.root, path: page }); if (r?.error) said.textContent = r.error; })); acts.append(b('Voir dans le dossier', () => run('show'))); if (again && m.before != null && !m.made.undone) acts.append(b('Annuler ce changement', again)); box.append(acts, said); return [box];
+    const todo = m.made.next?.length && (!m.made.changed || m.made.also) && !m.made.undone ? el('ol', 'madeNext') : null; if (todo) todo.append(...m.made.next.map((t) => { const li = el('li'); t.split('`').forEach((x, i) => li.append(i % 2 ? el('code', '', x) : x)); return li; }));
+    box.append(el('b', '', m.made.undone ? 'Changement annulé' : m.made.changed ? `Fichier mis à jour : ${f[0]}` : f.length > 1 ? `${f.length} fichiers créés : ${f.join(', ')}` : `Fichier créé : ${f[0]}`), el('small', '', `Dans ${m.made.dir}${m.made.also ? `. Aussi : ${m.made.also.join(', ')}` : ''}`)); const acts = el('div', 'madeActs'); if (page) acts.append(b(/jeu|snake|tetris|game/i.test(page) ? 'Jouer' : 'Ouvrir la page', async () => { const r = await api.code('launch', { root: m.made.root, path: page }); if (r?.error) said.textContent = r.error; })); acts.append(b('Voir dans le dossier', () => run('show'))); if (again && m.before != null && !m.made.undone) acts.append(b('Annuler ce changement', again)); box.append(...(todo ? [todo] : []), acts, said); return [box];
   }
   return { fresh, copy, asks, parse, live, fits, mainFor, main, slug, badge };
 })();

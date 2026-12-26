@@ -30,9 +30,11 @@ const pieces = (() => {
     const s = await api.models('sees', settings.model).catch(() => null); if (s?.ok === false && list.length) say(warn(s));
   }
   function take() { const l = list.map(({ id, w, h }) => ({ id, w, h })); list = []; draw(); return l; }
-  return { add, take, get any() { return list.length > 0; }, get busy() { return working > 0; } };
+  // Remet des images déjà envoyées, pour refaire la demande
+  async function put(images) { for (const i of images.slice(0, MAX)) if (!list.some((p) => p.id === i.id)) list.push({ ...i, url: await url(i.id) }); draw(); }
+  return { add, take, put, get any() { return list.length > 0; }, get busy() { return working > 0; } };
   }
-  const talkTray = tray('pieces', 'input', (t) => { $('hint').textContent = t; }, (s) => s.text), codeTray = tray('askPieces', 'ask', (t) => { $('codeMsg').textContent = t; }, (s) => (s.other ? `Ce modèle ne voit pas les images : ${picker.label(s.other)} répondra à ce message.` : s.text));
+  const talkTray = tray('pieces', 'input', (t) => { $('hint').textContent = t; }, (s) => (s.other ? `Ce modèle ne voit pas les images : ${picker.label(s.other)} répondra à ce message.` : s.text)), codeTray = tray('askPieces', 'ask', (t) => { $('codeMsg').textContent = t; }, (s) => (s.other ? `Ce modèle ne voit pas les images : ${picker.label(s.other)} répondra à ce message.` : s.text));
   const inCode = () => document.body.classList.contains('coder') && !document.querySelector('dialog[open]');
   addEventListener('paste', (e) => {
     const coding = inCode(), box = $(coding ? 'ask' : 'input'), at = e.target.closest?.('input,textarea,[contenteditable]') || box; if (!(coding || here()) || (at !== box && !(coding && at.isContentEditable))) return;
@@ -47,5 +49,12 @@ const pieces = (() => {
     })); return box;
   }
   $('zoom').onclick = () => $('zoom').close();
-  return { add: talkTray.add, take: talkTray.take, show, here, inCode, code: codeTray, get any() { return talkTray.any; }, get busy() { return talkTray.busy; } };
+  // Aucun modèle ne voit les images : au lieu d'un mur, deux façons d'en avoir un, puis « Réessayer » avec la même image
+  function blind(again) {
+    const box = el('div', 'made blind'), b = (t, f, c = '') => { const x = el('button', c, t); x.type = 'button'; x.onclick = f; return x; }, acts = el('div', 'madeActs');
+    const go = async (f) => { await picker.open(); f?.(); };
+    box.append(el('b', '', 'Il te faut un modèle qui voit les images'), el('small', '', 'Une seule fois suffit. Si c’est un message d’erreur, tu peux aussi copier son texte et le coller ici.'));
+    acts.append(b('Installer qwen3.5:9b (environ 7 Go)', () => go(() => picker.pull('qwen3.5:9b')), 'primary'), b('Clé gratuite, rien à installer', () => go(() => { $('keyList').scrollIntoView({ block: 'start' }); $('orKey').focus({ preventScroll: true }); })), b('Réessayer', async () => { const s = await api.models('sees', settings.model).catch(() => null); if (s?.ok === false && !s.other && picker.keyed) { await picker.choose('auto'); await picker.fill(); } again(); })); box.append(acts); return box;
+  }
+  return { blind, put: talkTray.put, add: talkTray.add, take: talkTray.take, show, here, inCode, code: codeTray, get any() { return talkTray.any; }, get busy() { return talkTray.busy; } };
 })();

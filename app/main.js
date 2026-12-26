@@ -196,6 +196,7 @@ const CODE = `Tu es un assistant de programmation dans un éditeur de code. Tu e
 Quand on te demande de modifier le code : réponds par une ou deux phrases, puis donne le résultat dans UN SEUL bloc de code. Le bloc contient tout le fichier (ou toute la sélection fournie), en entier, sans jamais abréger avec des « ... » ni « reste du code inchangé ». Ne change que ce qui est demandé et garde le style et les commentaires existants.
 Quand on te pose une question : explique simplement, avec de courts extraits si besoin.
 Pour un nouveau programme : donne-le en entier, prêt à lancer, et écris son nom de fichier seul sur la ligne juste avant le bloc, par exemple snake.html. Une page ou un jeu web tient dans un seul fichier HTML, sauf si on demande plusieurs fichiers. L'appli crée le fichier elle-même : ne demande pas à la personne de copier le code.
+Pour un bot Discord : discord.js version 14 en JavaScript sauf demande contraire, tout dans index.js, avec le jeton lu dans process.env.DISCORD_TOKEN, jamais écrit dans le code. L'appli ajoute elle-même package.json, .env et lancer.bat.
 Si tu n'es pas sûr qu'une fonction ou une commande existe, dis-le. Réponds dans la langue de la personne et tutoie-la.`;
 // ---------- espace Code ----------
 let unsaved = 0, rootReady = null;
@@ -297,8 +298,8 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   const asked = typed ? [...messages.slice(0, -1), { role: 'user', content: typed }] : messages; // sans les consignes ni les souvenirs ajoutés
   if (mem.before || mem.after) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: mem.before + messages.at(-1).content + mem.after }];
   const pictured = !!messages.at(-1).images?.length, seeing = messages.some((m) => m.images?.length) ? await models.sees(model) : null;
-  if (code && pictured && seeing.ok === false && seeing.other) { model = seeing.other; seeing.ok = true; } // dans Coder, un modèle installé qui voit les images prend ce message
-  if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, error: seeing.text }; }
+  let lent = false; if (pictured && seeing.ok === false && seeing.other) { model = seeing.other; seeing.ok = lent = true; } // un modèle installé qui voit les images prend ce message
+  if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, blind: true, error: seeing.text }; }
   if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
   messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
   const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {};
@@ -306,7 +307,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
     const think = coding && !rules && settings.think !== false; // pour du code, il réfléchit d'abord
     if (think) send('tool', 'think');
     const cut = await models.quick({ model, messages, asked, think, coding: coding && !code && !rules, info, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE, web: rules, onText: (t) => send('text', t) });
-    return { ok: true, cut: !!cut, ...(coding && { by: model, thought: info.deep ? info.secs || 1 : 0 }) };
+    return { ok: true, cut: !!cut, ...((coding || lent) && { by: model, ...(coding && { thought: info.deep ? info.secs || 1 : 0 }) }) };
   };
   try {
     const words0 = typed || spoken || messages.at(-1).content, disk = !code && !pictured ? pc.need(words0, chat, !!project) : '';

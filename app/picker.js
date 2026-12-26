@@ -105,5 +105,5 @@ const picker = (() => {
   $('orSearch').oninput = drawOnline;
   $('modelsClose').onclick = () => $('models').close();
   api.onPull((p) => { $('pullMsg').textContent = `${p.name} : ${p.percent} %`; });
-  return { fill, open, label, pull, get any() { return locals.length > 0; }, get keyed() { return any(); } };
+  return { fill, open, label, pull, choose, get any() { return locals.length > 0; }, get keyed() { return any(); } };
 })();

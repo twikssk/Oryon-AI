@@ -252,13 +252,20 @@ globalThis.coder = (() => {
       if (!target.sel && old.length > 120 && code.length < old.length * 0.5) return msg('Oryon n’a donné qu’un morceau du code : je n’ai pas touché à ton fichier. « Insérer » le place au curseur.');
       const next = target.sel ? old.slice(0, target.from) + fit(code, target.sel) + old.slice(target.from + target.sel.length) : fit(code, old); if (next === old) return;
       const w = await api.code('write', { path: f.path, text: next, enc: f.enc, bom: f.bom, crlf: f.crlf, mtime: f.mtime }); if (w.error || w.ok.conflict) return msg(w.error || 'Ce fichier a été modifié par un autre programme : je n’y ai pas touché.');
-      f.state = make(next, f.path); f.saved = f.state.doc; f.mtime = w.ok.mtime; f.enc = w.ok.enc; if (!ghost && active === f) { view.setState(f.state); drawTabs(); } m.before = old; m.made = { root: folder.root, dir: folder.name, files: [f.path], changed: true }; return;
+      f.state = make(next, f.path); f.saved = f.state.doc; f.mtime = w.ok.mtime; f.enc = w.ok.enc; if (!ghost && active === f) { view.setState(f.state); drawTabs(); } m.before = old; m.made = { root: folder.root, dir: folder.name, files: [f.path], changed: true }; if (/\.[cm]?js$/i.test(f.path)) await follow(m, f.path, next); return;
     }
     if (target || !(isNew || !chat.messages.some((x) => x.made))) return; const list = creer.parse(m.content, isNew ? text : chat.title); if (!list.length) return;
-    const k = await api.code('make', { root, files: list, group: creer.slug(isNew ? text : chat.title) }); if (k.error) { m.error = `Le fichier n’a pas pu être créé : ${k.error}`; return; } m.made = k.ok; chat.root ||= k.ok.root; chat.dir ||= k.ok.dir;
-    if (!here || chat !== cur) { chat.files = [...new Set([...(chat.files || []), ...k.ok.files])]; chat.file = k.ok.files[0]; return; }
+    const k = await api.code('make', { root, files: list, group: creer.slug(isNew ? text : chat.title) }); if (k.error) { m.error = `Le fichier n’a pas pu être créé : ${k.error}`; return; } m.made = { ...k.ok, ...(list.next && { next: list.next }) }; const show1 = k.ok.files.filter((_, i) => !list[i]?.extra); chat.root ||= k.ok.root; chat.dir ||= k.ok.dir;
+    if (!here || chat !== cur) { chat.files = [...new Set([...(chat.files || []), ...show1])]; chat.file = k.ok.files[0]; return; }
     if (folder?.root !== k.ok.root) { if ([...open.values()].some(dirty)) return; const g = await api.code('goto', k.ok.root); if (g.error) return; folder = g.ok; open.clear(); expanded.clear(); active = null; }
-    for (const p of k.ok.files) for (let d = dirname(p); d; d = dirname(d)) expanded.add(d); for (const p of [...k.ok.files].reverse()) await openFile(p); all = false; await drawTree(); $('ask').focus();
+    for (const p of k.ok.files) for (let d = dirname(p); d; d = dirname(d)) expanded.add(d); for (const p of [...show1].reverse()) await openFile(p); all = false; await drawTree(); $('ask').focus();
+  }
+  // Le reste du projet suit le fichier modifié : package.json, .env et lancer.bat, sans jamais écraser ce qui existe
+  async function follow(m, p, text) {
+    const at = dirname(p), full = (n) => (at ? `${at}/${n}` : n), r = await api.code('read', full('package.json')); const did = [];
+    if (r.ok) { const t = projet.sync(base(p), text, r.ok.text); if (t) { const w = await api.code('write', { path: full('package.json'), text: t, enc: r.ok.enc, bom: r.ok.bom, crlf: r.ok.crlf, mtime: r.ok.mtime }); if (w.ok && !w.ok.conflict) did.push('package.json mis à jour'); } }
+    const list = projet.complete([{ name: base(p), text }]); if (!list.next || !/\.login\s*\(|\.listen\s*\(|\.launch\s*\(/.test(text)) { if (did.length) m.made.also = did; return; }
+    for (const f of list.filter((x) => x.extra)) { const c = await api.code('create', full(f.name), f.text); if (c.ok) { did.push(`${f.name} créé`); m.made.files.push(full(f.name)); } } if (did.length) { m.made.also = did; m.made.next = list.next; await recheck(); }
   }
   async function undo(m) { // revient au fichier d'avant cette réponse
     const p = m.made.files[0]; if (m.made.root !== folder?.root) return msg('Ce fichier est dans un autre dossier.'); const f = await openFile(p); if (!f) return; if (dirty(f)) return msg('Enregistre d’abord tes changements.');
@@ -296,6 +303,7 @@ globalThis.coder = (() => {
     const isNew = creer.fresh(text) || (shown0 && creer.copy(typed)), f = isNew && active && !selection() && active.state.doc.toString().trim() ? null : active, s = f && selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
     const small = online() ? 200000 : localMax();
     if ((sel || all).length > small) return msg(online() ? 'Ce fichier est trop long. Sélectionne la partie à modifier.' : 'Ce fichier est trop long pour un modèle local. Sélectionne la partie à modifier, ou choisis un modèle en ligne.');
+    if (f && /(?:^|\/)\.env(?:\.|$)/i.test(f.path)) return msg('Ce fichier contient tes clés : Oryon ne l’envoie à aucun modèle. Clique sur un autre fichier, puis redemande.');
     msg();
     let sent = '';
     if (f && sel) sent = (all.length <= small ? `Fichier ${f.path}, pour le contexte :\n${quote(all, f.path)}\n\n` : `Extrait de ${f.path}.\n\n`) + `Partie sélectionnée, la seule à modifier. Dans le bloc de code, renvoie uniquement cette partie :\n${quote(sel, f.path)}\n\n`;
@@ -318,7 +326,7 @@ globalThis.coder = (() => {
     const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true });
     busy = null; if (r.text?.length > reply.content.length) reply.content = r.text; reply.note = ''; orb.set({ mode: 'idle' });
     reply.lang = reply.content.match(/^```(\w+)/m)?.[1];
-    if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
+    if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
     else if (r.stopped) reply.error = 'Réponse arrêtée : le code est peut-être incomplet.';
     else if (r.cut) reply.error = 'La réponse a été coupée car trop longue. Sélectionne une partie du fichier et redemande.';
     else if (!reply.content) reply.error = 'Réponse vide. Reformule ou réessaie.';
@@ -354,5 +362,9 @@ globalThis.coder = (() => {
   addEventListener('keydown', (e) => { if (shown && (e.ctrlKey || e.metaKey) && e.key === 's' && !e.defaultPrevented) { e.preventDefault(); save(); } });
   addEventListener('keydown', (e) => { if (shown && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); start(); } });
   addEventListener('focus', recheck);
-  return { refresh, view: viewer };
+  function again(m) { // « Réessayer » après l'installation d'un modèle qui voit
+    const i = cur?.messages.indexOf(m) ?? -1, u = cur?.messages[i - 1]; if (!shown || i < 1 || !u?.images) return false; if (busy) return true;
+    cur.messages.splice(i - 1, 2); show(); pieces.code.put(u.images).then(() => { $('ask').value = u.content || ''; send(); }); return true;
+  }
+  return { refresh, again, view: viewer };
 })();

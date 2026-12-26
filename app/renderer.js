@@ -25,7 +25,7 @@ function tick() {
 const netModel = (id) => /^(?:openrouter|gemini|groq)\//.test(id), online = () => netModel(settings.model);
 const auto = () => settings.model === 'auto', canSend = () => ready || online() || (auto() && picker.keyed);
 // Sous une réponse : quel modèle a répondu, et ce qu'elle a coûté
-const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) || r.by ? [asked === 'auto' && 'Automatique', picker.label(r.used || r.by || asked), r.by && (r.thought ? `a réfléchi ${r.thought < 90 ? `${r.thought} s` : `${Math.round(r.thought / 60)} min`}` : 'sans réflexion'), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
+const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) || r.by ? [asked === 'auto' && 'Automatique', picker.label(r.used || r.by || asked), r.by && r.thought != null && (r.thought ? `a réfléchi ${r.thought < 90 ? `${r.thought} s` : `${Math.round(r.thought / 60)} min`}` : 'sans réflexion'), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
 const pics0 = () => { try { return pieces; } catch { return {}; } }; // pas encore chargé au tout premier affichage
 function refresh() {
   $('send').ariaLabel = $('send').title = busy ? 'Arrêter' : 'Envoyer'; $('send').classList.toggle('stop', !!busy);
@@ -60,13 +60,18 @@ function markdown(text) {
   return box;
 }
 function sourcesOf(list) { const b = el('div', 'srcs'); b.append(el('span', '', 'Sources')); for (const { t, u } of list) { let h; try { h = new URL(u); } catch { continue; } if (!/^https?:$/.test(h.protocol)) continue; const a = el('a', '', h.hostname.replace(/^www\./, '')); a.href = h.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = t; b.append(a); } return b; }
+async function againBlind(m) { // reprend le message et son image, sans laisser l'essai raté dans la discussion
+  if (globalThis.coder?.again(m) || busy || !current) return; const i = current.messages.indexOf(m), u = current.messages[i - 1]; if (i < 1 || !u?.images) return;
+  current.messages.splice(i - 1, 2); drawAll(); await pieces.put(u.images); $('input').value = u.content || ''; grow(); send();
+}
 function fillBot(node, m) {
   node.replaceChildren();
   if (m.note) node.append(el('div', 'note', m.note));
   if (m.content) node.append(markdown(m.content));
   if (m.sources?.length && m.content) node.append(sourcesOf(m.sources)); if (m.error) node.append(el('div', 'err', m.error));
+  if (m.blind) node.append(pieces.blind(() => againBlind(m)));
   if (m.meta) node.append(el('div', 'note meta', m.meta));
-  node.classList.toggle('wait', !m.content && !m.error);
+  node.classList.toggle('wait', !m.content && !m.error && !m.blind);
   if (m.content && !(busy && m === current?.messages.at(-1))) {
     const box = el('div', 'mActs'), copy = copier(m.content), hear = el('button', 'hear'), name = (t) => { hear.ariaLabel = hear.title = t; }; name('Écouter');
     hear.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path d="M16 9.300a4 4 0 0 1 0 5.400M18.700 6.800a7.500 7.500 0 0 1 0 10.400"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
@@ -259,12 +264,12 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   const r = await api.chat({ id, model: asked, messages: history, spoken: spoken ? text : '', typed: text || LOOK, chat: current.id, priv: current.messages.some((m) => m.priv), project: projects.context(current, history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' '), netModel(asked) ? 60000 : 12000) });
   if (r.text?.length > reply.content.length) { onText?.(r.text.slice(reply.content.length)); reply.content = r.text; } // la fin peut arriver après le signal de fin
   reply.note = r.stopped ? 'Réponse arrêtée.' : ''; if (r.sources?.length && reply.content) reply.sources = r.sources;
-  if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
+  if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
   else if (!reply.content && !r.stopped) reply.error = 'Réponse vide. Reformule ou réessaie.';
   if (r.priv) reply.priv = true; if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
   if (r.ok && !r.stopped && !r.cut && !images.length && reply.content.includes('```')) { // il a écrit un programme : on en fait un vrai fichier
     const past = own.messages.find((m) => m.made), again = !creer.fresh(text) && past, list = !creer.asks(text) && (creer.fresh(text) || again) ? creer.parse(reply.content, creer.fresh(text) ? text : past.made.files[0].split('/').pop().replace(/(?:-\d+)?\.\w+$/, '')) : [];
-    if (list.length) { const k = await api.code('make', { files: list, group: creer.slug(text) }); if (k.ok) reply.made = { ...k.ok, dir: 'Documents\\Oryon' }; else reply.error = `Le fichier n’a pas pu être créé : ${k.error}`; }
+    if (list.length) { const k = await api.code('make', { files: list, group: creer.slug(text) }); if (k.ok) reply.made = { ...k.ok, dir: 'Documents\\Oryon', ...(list.next && { next: list.next }) }; else reply.error = `Le fichier n’a pas pu être créé : ${k.error}`; }
   }
   busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus();
   return reply.content;
