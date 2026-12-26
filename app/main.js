@@ -8,7 +8,7 @@ const os = require('os');
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 const OLLAMA = 'http://127.0.0.1:11434';
 const EDITION = require('./edition.js'), LOCAL = 'qwen3.5:9b';
-const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: false, barge: true, wake: true, mic: '', web: true, memory: true, online: [], codeRoot: '' };
+const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: false, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
 
 const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), music = require('./music.js');
 const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js');
@@ -199,7 +199,14 @@ Si tu n'es pas sûr qu'une fonction ou une commande existe, dis-le. Réponds dan
 // ---------- espace Code ----------
 let unsaved = 0, rootReady = null;
 ipcMain.handle('code', async (_e, action, ...args) => {
-  if (action === 'pick') { const r = await files.pick(win); settings.codeRoot = r?.root || ''; writeJson('settings.json', settings); return r; }
+  const keep = (r) => { const had = [settings.codeRoot, ...(settings.codeRoots || [])]; settings.codeRoot = r?.root || ''; settings.codeRoots = [...new Set([settings.codeRoot, ...had])].filter(Boolean).slice(0, 60); writeJson('settings.json', settings); return r; };
+  if (action === 'pick') return keep(await files.pick(win));
+  if (action === 'goto') { // reprendre une session : seulement un dossier déjà choisi dans la fenêtre de Windows
+    await rootReady; const to = String(args[0] || ''); if (![settings.codeRoot, ...(settings.codeRoots || [])].includes(to)) return { error: 'Ouvre d’abord ce dossier avec « Changer de dossier ».' };
+    const old = (await files.handle('info')).ok?.root, r = await files.setRoot(to); if (r) return { ok: keep(r) }; await files.setRoot(old); return { error: 'Le dossier de cette session n’existe plus ou a été déplacé.' };
+  }
+  if (action === 'sessions') { const l = readJson('sessions-code.json', []); return Array.isArray(l) ? l : []; }
+  if (action === 'keepSessions') { if (Array.isArray(args[0])) writeJson('sessions-code.json', args[0].slice(0, 200)); return null; }
   if (action === 'unsaved') { unsaved = +args[0] || 0; return null; }
   await rootReady;
   return files.handle(action, ...args);
@@ -214,19 +221,59 @@ function mayLeave() {
 
 ipcMain.on('warm', (_e, model) => { if (model === 'auto') model = baseName(); if (!models.online(model)) models.warm(model); });
 // Le texte complet accompagne la fin : les derniers morceaux envoyés au fil de l'eau peuvent arriver après elle.
-ipcMain.handle('chat', async (_e, q) => { const got = { text: '' }; return { ...(await answer(q, got)), text: got.text }; });
+ipcMain.handle('chat', async (_e, q) => { nuit.yield(); const got = { text: '' }; return { ...(await answer(q, got)), text: got.text }; });
+// ---------- tester le code d'une réponse, dans la bulle isolée ----------
+const bulle = require('./bulle'), essai = require('./essai');
+async function tell(model, messages, system, signal, think) { let t = ''; const p = { model, messages, name: settings.name, code: system || 'Tu es un bon programmeur. Réponds en français et tutoie la personne. Donne toujours le code en entier, dans un seul bloc.', signal, onText: (x) => { t += x; } }; await (models.online(model) ? models.chat(p) : models.quick({ ...p, think })); return t.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
+ipcMain.handle('essai', async (_e, { id, model, question, answer, before, priv }) => { nuit.yield();
+  const ctrl = new AbortController(); requests.set(id, ctrl); memory.pause();
+  const step = (t) => { if (!win.isDestroyed()) win.webContents.send('chat', { id, type: 'step', data: t }); };
+  try {
+    const list = model === 'auto' ? await route({ words: question, code: true, secret: !!priv }) : [model]; if (!list.length) return { state: 'non', why: 'aucun modèle n’est disponible' };
+    const say = async (messages, system) => { let e; for (const m of [...list]) { try { return await tell(m, messages, system, ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
+    return await essai.check({ question: String(question), answer: String(answer), before: Array.isArray(before) ? before.slice(-4) : [] }, { say, run: (l, c) => bulle.run(l, c), step });
+  } catch (e) { return ctrl.signal.aborted ? { state: 'stop' } : { state: 'non', why: e.message === 'fetch failed' ? 'le modèle ne répond pas' : e.message }; }
+  finally { requests.delete(id); }
+});
+// L'examen de code : un seul à la fois, notes gardées dans examen.json
+let exam = null;
+ipcMain.handle('examen', async (_e, action, v) => {
+  const read = () => readJson('examen.json', {}), send = (p) => { if (!win.isDestroyed()) win.webContents.send('examen', p); };
+  if (action === 'state') return { notes: read(), models: (await models.local()).map((m) => m.name), now: exam && exam.at };
+  if (action === 'stop') { exam?.ctrl.abort(); return null; }
+  if (action !== 'start' || exam) return { error: 'Un examen est déjà en cours.' };
+  const model = String(v.model), think = !!v.think, ctrl = new AbortController(), hard = !!v.hard, key = `${hard ? 'dur|' : ''}${model}|${think ? 1 : 0}`; if (nuit.on()) return { error: 'Arrête d’abord l’entraînement de nuit.' }; exam = { ctrl, at: { model, think, hard, done: 0, total: 50, good: 0 } };
+  (async () => {
+    let error = '';
+    try {
+      const r = await require('./examen').pass({ say: (m, sys) => tell(model, m, sys, ctrl.signal, think), run: (l, c) => bulle.run(l, c, 20000), main: essai.main, signal: ctrl.signal, only: hard ? require('./examen').dur : null, on: (p) => { Object.assign(exam.at, p); send(exam.at); } });
+      if (r) writeJson('examen.json', { ...read(), [key]: { ...r, model, think, at: Date.now() } });
+    } catch (e) { if (!ctrl.signal.aborted) error = e.message === 'fetch failed' ? 'Ollama ne répond plus.' : e.message; }
+    exam = null; send({ end: true, error });
+  })();
+  return exam.at;
+});
+// L'entraînement de nuit : le modèle s'exerce sur des problèmes difficiles, on garde les raisonnements qui marchent
+const nuit = require('./nuit')({ dir: () => path.join(app.getPath('userData'), 'nuit'), run: (l, c) => bulle.run(l, c, 20000), busy: () => requests.size > 0 || !!exam, send: (p) => { if (win && !win.isDestroyed()) win.webContents.send('nuit', p); },
+  ask: async (model, messages, system, signal) => { let text = '', pense = ''; await models.quick({ model, messages, name: settings.name, code: system, think: 'seul', signal, onText: (x) => { text += x; }, onThink: (x) => { pense += x; } }); return { text: text.trim(), pense: pense.trim() }; } });
+ipcMain.handle('nuit', async (_e, action, v) => {
+  if (action === 'state') return { ...nuit.state(), models: (await models.local()).map((m) => m.name) };
+  if (action === 'start') { if (exam) return { error: 'Attends la fin de l’examen.' }; const l = (await models.local()).map((m) => m.name); return l.includes(v) ? nuit.start(v) : { error: 'Ce modèle n’est pas installé.' }; }
+  if (action === 'stop') { nuit.stop(); return nuit.state(); }
+  if (action === 'export') { const r = await dialog.showSaveDialog(win, { title: 'Enregistrer les raisonnements', defaultPath: path.join(app.getPath('documents'), 'oryon2-raisonnements.jsonl'), filters: [{ name: 'Exemples', extensions: ['jsonl'] }] }); if (r.canceled || !r.filePath) return {}; try { return { path: r.filePath, n: nuit.save(r.filePath) }; } catch (e) { return { error: e.message }; } }
+});
 // ---------- choix automatique du modèle ----------
 // Ce qui est privé (fichiers, applis connectées, projets, images) reste sur la machine dès qu'un modèle y est installé.
 let lastBase = ''; const baseName = () => lastBase || settings.base || LOCAL, MINE = /\b(?:tu te souviens|souviens toi|rappelle toi|(?:sur|de) moi|je m appelle comment|comment je m appelle|qui je suis|mot de passe|carte bancaire|iban)\b/;
 async function localBase() { const l = (await models.local()).map((m) => m.name); return lastBase = [settings.base, LOCAL].find((n) => l.includes(n)) || l[0] || ''; }
-async function route({ words, before, code, pictured, secret, spoken }) { // les modèles à essayer, dans l'ordre ; celui de la machine en dernier recours
+async function route({ words, before, code, pictured, secret, spoken, last }) { // les modèles à essayer, dans l'ordre ; celui de la machine en dernier recours
   const base = await localBase(), end = base ? [base] : []; if (!models.hasKey() || (base && (secret || MINE.test(web.flat(words))))) return end; if (pictured && base && (await models.sees(base)).ok !== false) return end;
-  const k = pictured ? 'image' : strong.kind(words, { code, before, spoken }); if (k === 'simple' && base) return end; return [...strong.line(k, await models.usable()).slice(0, 3).map(strong.full), ...end];
+  const k = pictured ? 'image' : strong.kind(words, { code, before, spoken, last }); if (k === 'simple' && base) return end; return [...strong.line(k, await models.usable()).slice(0, 3).map(strong.full), ...end];
 }
 async function answer(q, got) {
   const { model, messages, spoken, typed, code, chat, project, priv } = q; if (model !== 'auto') return reply(q, got);
   const said = typed || spoken || messages.at(-1).content, pictured = !!messages.at(-1).images?.length, own = !code && !pictured && (!!pc.need(said, chat, !!project) || connect.pick(said, chat).on.length > 0 || await pc.wants(said)), secret = own || !!project || !!priv || messages.some((m) => m.images?.length);
-  const list = await route({ words: said, before: messages.filter((m) => m.role === 'user').at(-2)?.content, code, pictured, secret, spoken: !!spoken }); if (!list.length) return { ok: false, error: models.hasKey() ? 'Tous les modèles gratuits se reposent. Réessaie dans une minute.' : 'Installe un modèle ou ajoute une clé dans la fenêtre Modèles.' };
+  const list = await route({ words: said, before: messages.filter((m) => m.role === 'user').at(-2)?.content, last: messages.filter((m) => m.role === 'assistant').at(-1)?.content, code, pictured, secret, spoken: !!spoken }); if (!list.length) return { ok: false, error: models.hasKey() ? 'Tous les modèles gratuits se reposent. Réessaie dans une minute.' : 'Installe un modèle ou ajoute une clé dans la fenêtre Modèles.' };
   let r, relay = ''; for (const m of list) { r = await reply({ ...q, model: m, auto: true }, got); if (r.ok || got.text) return { ...r, used: r.used || m, ...(relay && { relay }) }; relay ||= `${strong.LIST.find((x) => strong.full(x.id) === m)?.name || m} : ${r.error}`; } return r;
 }
 async function reply({ id, model, messages, spoken, typed, code, chat, project, auto }, got) {
@@ -245,9 +292,12 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, error: seeing.text }; }
   if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
   messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
+  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && !pictured && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {};
   const direct = async (rules) => {
-    const cut = await models.quick({ model, messages, asked, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE, web: rules, onText: (t) => send('text', t) });
-    return { ok: true, cut: !!cut };
+    const think = coding && !rules && settings.think !== false; // pour du code, il réfléchit d'abord
+    if (think) send('tool', 'think');
+    const cut = await models.quick({ model, messages, asked, think, coding: coding && !code && !rules, info, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE, web: rules, onText: (t) => send('text', t) });
+    return { ok: true, cut: !!cut, ...(coding && { by: model, thought: info.deep ? info.secs || 1 : 0 }) };
   };
   try {
     const words0 = typed || spoken || messages.at(-1).content, disk = !code && !pictured ? pc.need(words0, chat, !!project) : '';
@@ -256,7 +306,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
       send('tool', '@tes fichiers'); const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: pc.RULES, box: pc.toolbox(chat, !online, ctrl.signal), short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
     }
     if (!disk && !code && !pictured && await pc.wants(words0)) { // une action sur la machine, dite avec d'autres mots
-      send('tool', '@ton PC'); const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: pc.ACTS, box: pc.doer(), short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, ...r };
+      send('tool', '@ton PC'); const box = pc.doer(); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: pc.ACTS, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) ? pc.DIDNT : held); return { ok: true, ...r };
     }
     if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mon PC, puis de redemander. N'invente aucun fichier.]` }];
     else if (!code && !pictured) { // la demande parle d'une appli connectée : le modèle peut aller y lire
@@ -276,7 +326,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
         const last = messages.at(-1); messages = [...messages.slice(0, -1), { ...last, content: found ? `Résultats de recherche pour « ${q} » :\n\n${found.text}\n\n---\nQuestion : ${last.content}` : `${last.content}\n\n[La recherche sur Internet ne répond pas. Réponds avec ce que tu sais, et dis clairement que ça peut avoir changé.]` }]; }
     }
     const rules = found && web.RULES + (spoken ? ' Ta réponse sera lue à voix haute : trois phrases au maximum, sans tableau.' : ''), sources = found?.sources;
-    if (online) return { ok: true, sources, ...(seeing?.by && pictured && { used: model }), ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, code: code && CODE, web: rules, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) };
+    if (online) return { ok: true, sources, ...(seeing?.by && pictured && { used: model }), ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, code: code && CODE, coding: coding && !code && !rules, web: rules, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) };
     return { ...(await direct(rules)), sources, ...(pictured && { priv: true }) };
   } catch (e) {
     if (ctrl.signal.aborted) return { ok: true, stopped: true };
@@ -323,6 +373,14 @@ ipcMain.handle('plugin', async (_e, action, v) => {
 ipcMain.handle('projects', (_e, action, v) => (action === 'load' ? readJson('projets.json', []) : action === 'save' && Array.isArray(v) ? (writeJson('projets.json', v), true) : action === 'pdf' ? require('./pdf.js')(v) : null));
 pc.init(() => win);
 ipcMain.handle('pc', (_e, action, v) => pc.handle(action, v));
+// Oryon 1 : tes questions choisies, dans un fichier à envoyer sur la machine qui entraîne le modèle.
+ipcMain.handle('oryon1', async (_e, action, items) => {
+  if (action !== 'export' || !Array.isArray(items) || !items.length) return { error: 'Rien à exporter.' };
+  const r = await dialog.showSaveDialog(win, { title: 'Exporter pour Oryon 1', defaultPath: path.join(app.getPath('documents'), 'discussions.jsonl'), filters: [{ name: 'Discussions', extensions: ['jsonl'] }] });
+  if (r.canceled || !r.filePath) return {};
+  const lines = items.map((c) => JSON.stringify({ titre: String(c.titre || '').slice(0, 200), questions: (c.questions || []).filter((q) => typeof q === 'string').map((q) => q.slice(0, 6000)).slice(0, 40) }));
+  try { fs.writeFileSync(r.filePath, lines.join('\n') + '\n', 'utf8'); return { path: r.filePath }; } catch (e) { return { error: `Impossible d’enregistrer : ${e.message}` }; }
+});
 ipcMain.handle('connect', (_e, action, v) => connect.handle(action, v));
 ipcMain.handle('pics', (_e, action, v) => pics.handle(action, v));
 ipcMain.handle('saveSettings', (_e, next) => {

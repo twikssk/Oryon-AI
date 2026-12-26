@@ -10,7 +10,10 @@ const welcome = (() => {
       : card('Sur ton PC, privé', 'Tout reste sur ton PC et marche sans Internet. Il faut Ollama, gratuit, environ 7 Go pour le modèle, et de préférence une carte graphique avec 8 Go de mémoire.', link('Télécharger Ollama', 'https://ollama.com/download'), btn('C’est installé', () => { box.close(); api.retry(); }));
     box.replaceChildren(title, el('p', 'help', 'Choisis comment il réfléchit. Tu pourras changer ou combiner les deux.'), card('En ligne, gratuit', 'Rien à télécharger, et des modèles plus forts. Il faut une clé gratuite, avec une limite par jour. Tes messages partent sur les serveurs du service.', btn('Ajouter une clé', async () => { box.close(); await picker.open(); $('keyList').scrollIntoView({ block: 'start' }); $('orKey').focus({ preventScroll: true }); }, 'primary')), local, el('p', 'help', 'Les voix, environ 1 Go, se téléchargent toutes seules pendant ce temps.'), foot);
   }
-  function look(s) { last = s; if (later || s.state === 'starting' || (s.state === 'error' && !s.absent) || picker.any || picker.keyed) { if (box.open && (picker.any || picker.keyed)) box.close(); return; } if (document.querySelector('dialog[open]:not(#welcome)')) return; draw(s); if (!box.open) box.showModal(); }
+  // Sans Ollama ni clé, ce n'est pas une panne : un message calme et un bouton, au lieu de l'erreur en rouge.
+  const pickOne = btn('Choisir un modèle', () => { later = false; draw(last); if (!box.open) box.showModal(); }, 'primary'); pickOne.id = 'pickOne'; $('banner').append(pickOne);
+  function calm(s) { const on = !!s.absent && !picker.any && !picker.keyed; $('banner').classList.toggle('choose', on); if (on) $('bannerText').textContent = 'Choisis un modèle pour commencer.'; else if (lastState === s) $('bannerText').textContent = s.text; }
+  function look(s) { last = s; calm(s); if (later || s.state === 'starting' || (s.state === 'error' && !s.absent) || picker.any || picker.keyed) { if (box.open && (picker.any || picker.keyed)) box.close(); return; } if (document.querySelector('dialog[open]:not(#welcome)')) return; draw(s); if (!box.open) box.showModal(); }
   $('models').addEventListener('close', () => { if (last) look(last); });
   if (lastState) look(lastState); // l'état est parfois arrivé avant ce fichier
   return globalThis.welcomeLook = look;

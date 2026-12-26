@@ -1,8 +1,9 @@
 // Espace Code : fichiers, éditeur (CodeMirror) et IA qui propose des modifications.
 globalThis.coder = (() => {
   const cm = CM;
-  const LOCAL_MAX = 20000; // au-delà, le modèle local n'a pas la place de relire et réécrire le fichier
-  let folder = null, view = null, active = null, shown = false, started = false, targetMenu = null, sureTrash = false, log = [];
+  const localMax = () => (/qwen4/.test(settings.model === 'auto' ? '' : settings.model) ? 60000 : 20000); // au-delà, le modèle local n'a pas la place de relire et réécrire le fichier
+  let folder = null, view = null, active = null, shown = false, started = false, targetMenu = null, sureTrash = false;
+  let sessions = [], cur = null, live = null; // une session : sa discussion, son dossier et ses fichiers ouverts
   const open = new Map(), expanded = new Set();
   const base = (p) => p.split('/').pop(), dirname = (p) => p.split('/').slice(0, -1).join('/');
   const dirty = (f) => !f.state.doc.eq(f.saved);
@@ -24,7 +25,7 @@ globalThis.coder = (() => {
 
   // ---------- vues ----------
   const viewer = {
-    async before() { if (!started) { started = true; const r = await api.code('info'); folder = r.ok; await drawTree(); } },
+    async before() { if (!started) { started = true; const r = await api.code('info'); folder = r.ok; await wake(); await drawTree(); } },
     enter() { swap(true); }, leave() { swap(false); }, sphere,
   };
   function swap(on) {
@@ -80,8 +81,45 @@ globalThis.coder = (() => {
   async function pick() {
     if ([...open.values()].some(dirty)) return msg('Enregistre tes fichiers avant de changer de dossier.');
     const r = await api.code('pick'); if (!r || r.root === folder?.root) return;
-    folder = r; open.clear(); expanded.clear(); active = null; msg(); display(); drawTree();
+    folder = r; open.clear(); expanded.clear(); active = null; msg(); display(); drawTree(); if (cur) cur.root = folder.root; keepAll();
   }
+
+  // ---------- sessions ----------
+  const fresh = () => ({ id: crypto.randomUUID(), title: '', at: Date.now(), root: folder?.root || '', dir: folder?.name || '', files: [], file: '', messages: [] });
+  let saving = 0; const store = () => { clearTimeout(saving); saving = 0; sessions.sort((a, b) => b.at - a.at); return api.code('keepSessions', sessions.map(({ messages, ...s }) => ({ ...s, messages: messages.map(({ note, ...m }) => (note ? { ...m, error: 'Réponse interrompue.' } : m)) }))); };
+  function keepAll() { // retient où on en est ; une session vide n'est pas gardée
+    if (!cur) return; const at = cur.root || open.size ? folder : null; Object.assign(cur, { root: at?.root || '', dir: at?.name || '', files: [...open.keys()], file: active?.path || '' }); if (!cur.messages.length) return;
+    if (!sessions.includes(cur)) sessions.unshift(cur); clearTimeout(saving); saving = setTimeout(store, 400);
+  }
+  async function wake() { const l = await api.code('sessions'); sessions = l.filter((s) => s?.id && Array.isArray(s.messages)); cur = sessions[0] || fresh(); if (cur.messages.length) await reopen(cur, true); show(); }
+  async function reopen(s, quiet) { // remet le dossier et les fichiers de la session
+    if (s.root && s.root !== folder?.root) {
+      if ([...open.values()].some(dirty)) { msg('Enregistre tes fichiers avant de changer de session : elle est dans un autre dossier.'); return false; }
+      const r = await api.code('goto', s.root); if (r.error) { if (!quiet) msg(r.error); return true; } folder = r.ok; open.clear(); expanded.clear(); active = null; display(); await drawTree();
+    }
+    if (!s.root) { if ([...open.values()].some(dirty)) { msg('Enregistre tes fichiers avant de changer de session.'); return false; } open.clear(); active = null; display(); } // née sans fichier : on repart de la discussion
+    if (s.root && s.root === folder?.root) { const want = s.file; for (const p of s.files || []) if (!open.has(p)) { const r = await api.code('read', p); if (!r.error) { const state = make(r.ok.text, p); open.set(p, { path: p, state, saved: state.doc, enc: r.ok.enc, bom: r.ok.bom, crlf: r.ok.crlf, mtime: r.ok.mtime }); } } active = open.get(want) || active || [...open.values()].at(-1) || null; display(); }
+    return true;
+  }
+  const nameOf = (s) => s.title || 'Nouvelle session';
+  function show() { // la discussion de la session en cours
+    $('sessName').textContent = nameOf(cur); const box = $('talkLog');
+    box.replaceChildren(...cur.messages.map((m) => { if (m.role === 'user') return draw(m); const node = el('div', 'bot'); if (live?.m === m) live.node = node; bubble(node, m, m.target); return node; }));
+    if (!cur.messages.length) box.append(el('p', 'sessHint', 'Nouvelle session. Demande un script, ou ouvre un fichier pour le modifier.')); box.scrollTop = box.scrollHeight;
+  }
+  async function go(s) { $('sessPop').hidePopover(); if (s === cur) return; keepAll(); msg(); if (!(await reopen(s))) return; cur = s; show(); $('ask').focus(); }
+  function start() { if ($('sessPop').matches(':popover-open')) $('sessPop').hidePopover(); if (cur && !cur.messages.length) return $('ask').focus(); keepAll(); cur = fresh(); msg(); show(); $('ask').focus(); }
+  function drawSessions() {
+    const p = $('sessPop'), l = [...sessions].sort((a, b) => b.at - a.at); p.replaceChildren(el('h2', '', 'Sessions')); if (!l.length) p.append(el('p', 'sessHint', 'Aucune session pour l’instant. Elle se garde toute seule dès ta première demande.'));
+    for (const s of l) {
+      const row = el('div', 'sess' + (s === cur ? ' on' : '')), b = el('button', 'open'), pen = pict('pen', 'button', `Renommer ${nameOf(s)}`), bin = pict('bin', 'button', `Supprimer ${nameOf(s)}`); b.append(el('b', '', nameOf(s)), el('small', '', [live && s.messages.includes(live.m) ? 'Écrit en ce moment…' : when(s.at), s.dir].filter(Boolean).join(' · '))); b.onclick = () => go(s); if (s === cur) b.setAttribute('aria-current', 'true');
+      pen.onclick = () => { const i = el('input', 'rename'); i.value = nameOf(s); i.maxLength = 80; i.setAttribute('aria-label', 'Nouveau nom'); let over = false; const end = (ok) => { if (over) return; over = true; if (ok && i.value.trim()) { s.title = i.value.trim(); store(); if (s === cur) $('sessName').textContent = s.title; } drawSessions(); }; i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } }; i.onblur = () => end(true); b.replaceWith(i); i.focus(); i.select(); };
+      bin.onclick = () => { if (!row.dataset.sure) { row.dataset.sure = 1; const y = el('button', 'sure', 'Supprimer ?'); y.onclick = bin.onclick; bin.replaceWith(y); y.focus(); return; } if (live && s.messages.includes(live.m)) api.stop(busy?.id); sessions = sessions.filter((x) => x !== s); if (s === cur) { cur = fresh(); show(); } store(); drawSessions(); };
+      row.append(b, pen, bin); p.append(row);
+    }
+  }
+  $('sessOpen').onclick = () => { const p = $('sessPop'); if (p.matches(':popover-open')) return p.hidePopover(); drawSessions(); p.showPopover(); const r = $('sessBar').getBoundingClientRect(); p.style.left = r.left + 8 + 'px'; p.style.top = r.bottom + 4 + 'px'; p.style.width = r.width - 16 + 'px'; };
+  $('sessNew').onclick = start; addEventListener('beforeunload', () => { if (saving) store(); });
 
   // ---------- éditeur ----------
   function make(text, name) {
@@ -196,7 +234,7 @@ globalThis.coder = (() => {
   async function send() {
     const text = $('ask').value.trim(); if (!text || busy || !canSend()) return;
     const f = active, s = selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
-    const small = online() ? 200000 : LOCAL_MAX;
+    const small = online() ? 200000 : localMax();
     if ((sel || all).length > small) return msg(online() ? 'Ce fichier est trop long. Sélectionne la partie à modifier.' : 'Ce fichier est trop long pour un modèle local. Sélectionne la partie à modifier, ou choisis un modèle en ligne.');
     msg();
     let sent = '';
@@ -204,13 +242,14 @@ globalThis.coder = (() => {
     else if (f && all.trim()) sent = `Fichier ${f.path} :\n${quote(all, f.path)}\n\n`;
     else if (f) sent = `Le fichier ${f.path} est vide.\n\n`;
     const target = f && { path: f.path, sel, from: s?.from };
-    // Les anciens échanges restent courts : le fichier actuel fait foi.
-    const past = log.slice(-4).map((m) => ({ role: m.role, content: m.content.replace(/```[\s\S]*?```/g, '[code]').slice(0, 1500) || '…' }));
-    const user = { role: 'user', content: text }, reply = { role: 'assistant', content: '', note: 'Réflexion…' };
-    log.push(user, reply); $('ask').value = '';
-    const box = $('talkLog'), node = el('div', 'bot'); box.append(draw(user), node);
+    // Les anciens échanges restent courts : le fichier ouvert fait foi. Sans fichier ouvert, le dernier code donné part en entier, sinon il ne peut que le réécrire de zéro.
+    const chat = cur, before = chat.messages.slice(-6), lastCode = !f ? before.findLast((m) => m.role === 'assistant' && m.content.includes('```') && m.content.length <= small) : null;
+    const past = before.map((m) => ({ role: m.role, content: m === lastCode ? m.content : m.content.replace(/```[\s\S]*?(?:```|$)/g, '[ancien code]').slice(0, 1500) || '…' }));
+    const user = { role: 'user', content: text }, reply = { role: 'assistant', content: '', note: 'Réflexion…', ...(target && { target: { path: target.path, sel: target.sel || '', from: target.from } }) };
+    if (!chat.messages.length) { $('talkLog').replaceChildren(); if (!chat.title) chat.title = text.replace(/\s+/g, ' ').slice(0, 60); $('sessName').textContent = nameOf(chat); } chat.messages.push(user, reply); chat.at = Date.now(); $('ask').value = ''; $('ask').style.height = 'auto'; keepAll();
+    const box = $('talkLog'), node = el('div', 'bot'); box.append(draw(user), node); live = { m: reply, node };
     let queued = false;
-    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; bubble(node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
+    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) return; bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
     paint(); box.scrollTop = box.scrollHeight;
     const id = crypto.randomUUID(), asked = settings.model;
     busy = { id, on(m) { if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
@@ -224,7 +263,7 @@ globalThis.coder = (() => {
     else if (r.cut) reply.error = 'La réponse a été coupée car trop longue. Sélectionne une partie du fichier et redemande.';
     else if (!reply.content) reply.error = 'Réponse vide. Reformule ou réessaie.';
     if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
-    paint(); redraw();
+    const here = live?.node || node; live = null; if (chat === cur) { bubble(here, reply, target); } chat.at = Date.now(); if (sessions.includes(chat)) store(); redraw();
   }
 
   $('openFolder').onclick = pick; $('newFile').onclick = () => newFile(); $('saveFile').onclick = () => save();
@@ -250,6 +289,7 @@ globalThis.coder = (() => {
   $('ask').oninput = () => { const i = $('ask'); i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; refresh(); };
   $('ask').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send(); } };
   addEventListener('keydown', (e) => { if (shown && (e.ctrlKey || e.metaKey) && e.key === 's' && !e.defaultPrevented) { e.preventDefault(); save(); } });
+  addEventListener('keydown', (e) => { if (shown && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); start(); } });
   addEventListener('focus', recheck);
   return { refresh, view: viewer };
 })();

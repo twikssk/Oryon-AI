@@ -25,7 +25,7 @@ function tick() {
 const netModel = (id) => /^(?:openrouter|gemini|groq)\//.test(id), online = () => netModel(settings.model);
 const auto = () => settings.model === 'auto', canSend = () => ready || online() || (auto() && picker.keyed);
 // Sous une réponse : quel modèle a répondu, et ce qu'elle a coûté
-const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) ? [asked === 'auto' && 'Automatique', picker.label(r.used || asked), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
+const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) || r.by ? [asked === 'auto' && 'Automatique', picker.label(r.used || r.by || asked), r.by && (r.thought ? `a réfléchi ${r.thought < 90 ? `${r.thought} s` : `${Math.round(r.thought / 60)} min`}` : 'sans réflexion'), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
 const pics0 = () => { try { return pieces; } catch { return {}; } }; // pas encore chargé au tout premier affichage
 function refresh() {
   $('send').ariaLabel = $('send').title = busy ? 'Arrêter' : 'Envoyer'; $('send').classList.toggle('stop', !!busy);
@@ -73,8 +73,9 @@ function fillBot(node, m) {
     hear.onclick = async () => { // un clic lit, un autre arrête
       if (hear.classList.contains('on')) return talk.pause(); if (busy) return;
       hear.classList.add('on'); name('Arrêter'); try { await talk.read(m.content); } finally { hear.classList.remove('on'); name('Écouter'); }
-    }; box.append(copy, hear); node.append(box);
+    }; box.append(copy, hear, ...tester.button(m)); node.append(box);
   }
+  node.append(...tester.badge(m));
 }
 function draw(m) {
   if (m.role === 'user') { const n = el('div', 'user'); if (m.images?.length) { n.classList.add('has'); n.append(pieces.show(m.images)); } if (m.content) n.append(el('div', '', m.content)); return n; }
@@ -299,13 +300,14 @@ $('new').onclick = () => { projects.leave(); drawer(false); if (!busy) { current
 $('retry').onclick = () => api.retry();
 $('log').onclick = $('logs').onclick = () => api.openLog();
 $('openSettings').onclick = () => {
-  $('sName').value = settings.name; $('sAccent').value = settings.accent; $('sShortcut').value = settings.shortcut; $('sAuto').checked = settings.autostart; $('sVoice').value = settings.voice; $('sVoiceFr').value = settings.voiceFr; $('sLang').value = settings.lang; $('sRead').checked = settings.readAloud; $('sClock').checked = settings.clock; $('sWarm').value = settings.warm; $('sTitles').checked = settings.titles; $('sBarge').checked = settings.barge; $('sWeb').checked = settings.web !== false; talk.mics(); $('sWake').checked = settings.wake; $('sMemory').checked = settings.memory;
+  $('sName').value = settings.name; $('sAccent').value = settings.accent; $('sShortcut').value = settings.shortcut; $('sAuto').checked = settings.autostart; $('sVoice').value = settings.voice; $('sVoiceFr').value = settings.voiceFr; $('sLang').value = settings.lang; $('sRead').checked = settings.readAloud; $('sClock').checked = settings.clock; $('sWarm').value = settings.warm; $('sTitles').checked = settings.titles; $('sBarge').checked = settings.barge; $('sWeb').checked = settings.web !== false; $('sThink').checked = settings.think !== false; talk.mics(); $('sWake').checked = settings.wake; $('sMemory').checked = settings.memory;
   $('sMsg').textContent = $('voiceMsg').textContent = ''; $('settings').showModal();
 };
+if (/^https:\/\//.test(EDITION.don || '')) { $('donRow').hidden = false; $('donGo').onclick = () => window.open(EDITION.don); }
 if (EDITION.public) { $('uKey').closest('.row').hidden = true; $('sVoiceFr').querySelector('[value="tom-medium"]')?.remove(); }
 // Rubriques des réglages : clic, ou flèches du clavier
 const setTabs = [...document.querySelectorAll('#settings [role=tab]')];
-function setTab(t) { if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
+function setTab(t) { if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-o1') { oryon1.draw($('o1List')); exam.draw($('o1Exam')); veille.draw($('o1Nuit')); } if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
 setTabs.forEach((b, i) => { b.onclick = () => setTab(b); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = setTabs[(i + d + setTabs.length) % setTabs.length]; setTab(n); n.focus(); }; });
 $('sCancel').onclick = () => $('settings').close();
 $('persona').onclick = () => api.openPersona();
@@ -325,7 +327,7 @@ $('memClear').onclick = async () => { if (clearing) return drawMemory(await api.
 $('gpu').onclick = async () => { $('sMsg').textContent = (await api.freeGpu()) ? 'Carte graphique libérée. Le modèle se rechargera au prochain message.' : 'Ollama ne répond pas.'; };
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
-  const r = await api.saveSettings({ name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
+  const r = await api.saveSettings({ name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, think: $('sThink').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
   const newMic = r.settings.mic !== settings.mic; settings = r.settings; if (newMic) talk.remic(); applySettings(); drawAll(); talk.standby();
   if (r.warning) { $('sShortcut').value = settings.shortcut; $('sMsg').textContent = r.warning; } else $('settings').close();
 };

@@ -1,6 +1,6 @@
 // Mémoire : ce qu'il sait de la personne (memoire.json) et la recherche dans les anciennes discussions. Tout reste sur la machine.
 const { randomUUID } = require('crypto');
-const OLLAMA = 'http://127.0.0.1:11434', CTX = 16384;
+const OLLAMA = 'http://127.0.0.1:11434', size = require('./taille');
 
 const flat = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const STOP = new Set(('a ai aie as au aussi autre aux avec avoir avait avais bien bon bonjour c ca car ce cela ces cet cette ceux chez comme comment d dans de deja des dire dis dit donc dont du elle elles en encore entre es est et etait etais ete etre eu faire fais fait faut fois font hier il ils j je jour l la le les leur lui m ma mais me meme mes moi mon n ne nous on ont ou oui par parle parler pas peu peut peux plus pour pourquoi qu quand que quel quelle quelles quels qui quoi rien s sa salut sais sait sans se ses si sois son sont souviens sur t ta te tes toi ton tous tout toute tres trop tu un une va vais vas vers veut veux vois voir vos votre vous y merci stp ok rappelle rappelles derniere discute'
@@ -136,7 +136,7 @@ Si une information remplace une note existante, mets le numéro de l'ancienne da
       const use = models.find((m) => m.name === model()) || models[0]; if (!use || mine.signal.aborted) return; // jamais recharger un modèle juste pour ça
       const known = store.facts.slice(-120), snapshot = known.map((f) => f.id);
       const res = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.any([mine.signal, AbortSignal.timeout(90000)]), body: JSON.stringify({
-        model: use.name, stream: false, think: false, format: FORMAT, options: { num_ctx: CTX, num_predict: 500, temperature: 0 },
+        model: use.name, stream: false, think: false, format: FORMAT, options: { num_ctx: size(use.name), num_predict: 500, temperature: 0 },
         messages: [{ role: 'system', content: LEARN }, { role: 'user', content: `Nous sommes le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'full' })}. Remplace « demain », « mardi », etc. par la vraie date.\n\nDéjà noté :\n${known.map((f, i) => `${i + 1}. ${f.text}`).join('\n') || '(rien)'}\n\nNouveaux messages :\n${job.lines.join('\n')}` }] }) });
       if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
       const out = JSON.parse((await res.json()).message.content);

@@ -52,6 +52,7 @@ const ERRORS = { 401: 'Clé OpenRouter refusée ou supprimée.', 402: 'Plus asse
 const TU = 'Tutoie toujours la personne : « tu », jamais « vous ». Dans les autres langues, utilise aussi la forme familière. Exception : dans un mail, une lettre ou un texte destiné à quelqu’un d’autre, garde le ton adapté à cette personne.';
 const TON = 'Ton : chaleureux, simple et détendu, comme un ami qui aide volontiers. Court ne veut pas dire sec. Jamais de ton supérieur, moqueur, cassant ou donneur de leçons : ne te vante pas, ne juge pas la question, ne dis pas « évidemment », « c’est pourtant simple » ni « comme je l’ai dit », et ne donne pas d’ordres. Si la personne se trompe, corrige-la avec tact. Si tu te trompes ou si tu n’es pas sûr, dis-le simplement.';
 const BREF = 'Dans une discussion normale, réponds court : une ou deux phrases. À une vraie question, réponds bien et complètement : l’essentiel dès la première phrase, puis seulement les détails qui servent, en liste ou en tableau s’il y a plusieurs éléments à comparer. Donne des faits précis, sans remplissage ni introduction. Si tu n’es pas sûr d’un chiffre, d’un prix ou d’une date, dis-le au lieu de deviner. Ne répète pas ce que la personne vient de dire et n’ajoute pas de question juste pour relancer. Si tu n’as pas compris son message, dis-le gentiment et propose-lui de répéter : c’est peut-être toi qui as mal entendu. Ne parle pas de la date, du jour ni de l’heure si on ne te le demande pas. Tu ne sais pas programmer de rappel, d’alarme ni de minuteur : si on t’en demande un, dis-le en une phrase, sans jamais faire semblant.';
+const CODER = 'La personne te demande du code. Donne-le complet, du début à la fin, dans un seul bloc : jamais de « … » ni de partie à compléter. Un code entier qui marche compte plus qu’une réponse courte. Respecte chaque point demandé, un par un. Si elle veut corriger ou améliorer un code de la discussion, pars exactement de ce code, garde tout ce qui marchait déjà et ne change que ce qu’elle demande. Avant de répondre, déroule le code dans ta tête : est-ce qu’il démarre, est-ce que chaque touche ou bouton agit, est-ce que l’écran se redessine, est-ce que chaque fonction écrite est bien appelée ? Après le code, explique en quelques lignes comment s’en servir. Si on te demande seulement une explication, réponds sans réécrire tout le code.';
 // La date n'est donnée au modèle que si l'échange en a besoin : sinon les petits modèles la glissent partout.
 const DATED = /\b(?:date|jours?|journee|heures?|aujourd|demain|hier|matin|midi|soir|soiree|nuit|semaines?|week-?end|mois|ans?|annees?|quand|depuis|prochaine?s?|derniere?s?|bientot|age|anniversaire|noel|nouvel an|paques|ete|automne|hiver|printemps|vacances|planning|calendrier|agenda|echeance|delai|retard|rappel\w*|combien de temps|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|20\d\d|\d+ ?h(?:\d\d)?|today|tomorrow|yesterday|tonight|morning|evening|day|days|week|month|year|time|when|birthday|christmas|now|maintenant|hoy|manana|fecha|hora|heute|morgen|gestern|datum|uhr|oggi|domani|hoje|amanha)\b/;
 function clock(messages) {
@@ -63,12 +64,12 @@ const today = () => `Nous sommes le ${new Date().toLocaleDateString('fr-FR', { d
 async function query({ model, messages, sure, signal }) {
   const talk = messages.slice(-5).map((m) => `${m.role === 'user' ? 'Personne' : 'Assistant'} : ${String(m.content).slice(0, 500)}`).join('\n'), ask = `${talk}\n\n${today()} ${sure ? 'Écris la meilleure requête de recherche Internet pour répondre au dernier message de la personne.' : 'Pour bien répondre au dernier message, faut-il des informations récentes ou précises qu’on trouve sur Internet (prix, produit, entreprise, personne connue, actualité, horaires, règles, chiffres, lieu, sortie) ? Si oui, écris la requête de recherche. Si c’est une discussion, un avis personnel, un calcul, une explication générale que tu connais bien, ou une question sur la personne elle-même, écris seulement NON.'} Requête : 3 à 8 mots-clés, avec le nom exact du produit ou du sujet, et « France » si le prix ou la règle dépend du pays. Aucune information personnelle. Réponds par une seule ligne, sans guillemets.`, body = [{ role: 'user', content: ask }], stop = AbortSignal.any([signal, AbortSignal.timeout(20000)].filter(Boolean)); let t = '';
   if (online(model)) { const r = await post(model, { max: 600, fast: true }, { messages: body }, stop); t = (await r.json()).choices?.[0]?.message?.content || ''; }
-  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: CTX, num_predict: 40, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
+  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 40, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
   t = t.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n').filter(Boolean).pop() || ''; t = t.replace(/^(?:requ[êe]te(?: de recherche)?|recherche)\s*:\s*/i, '').replace(/["«»`*]/g, '').trim(); return /^non\b/i.test(t) || t.length < 3 ? '' : t.slice(0, 140);
 }
-async function chat({ model, messages, name, memory, asked, code, web, fast, signal, onText }) {
-  const system = code || `Tu es ${name}, un assistant personnel. Réponds dans la langue de la personne qui te parle, simplement et en peu de mots. ${TU} ${TON} ${web ? web + ' ' + today() : `${BREF} ${clock(asked || messages)}`}${memory ? '\n\n' + memory : ''}`;
-  const id = idOf(model), pictured = messages.some((m) => m.images), res = await post(model, { pictured, code: !!code, fast, max: code ? 16000 : 8000 }, { stream: true, messages: [{ role: 'system', content: system }, ...messages.map(({ images, ...m }) => (images ? { ...m, content: [{ type: 'text', text: m.content }, ...images.map((b) => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b } }))] } : m))] }, signal);
+async function chat({ model, messages, name, memory, asked, code, coding, web, fast, signal, onText }) {
+  const system = code || `Tu es ${name}, un assistant personnel. Réponds dans la langue de la personne qui te parle, simplement et en peu de mots. ${TU} ${TON} ${web ? web + ' ' + today() : coding ? CODER : `${BREF} ${clock(asked || messages)}`}${memory ? '\n\n' + memory : ''}`;
+  const id = idOf(model), pictured = messages.some((m) => m.images), res = await post(model, { pictured, code: !!code || !!coding, fast, max: code || coding ? 16000 : 8000 }, { stream: true, messages: [{ role: 'system', content: system }, ...messages.map(({ images, ...m }) => (images ? { ...m, content: [{ type: 'text', text: m.content }, ...images.map((b) => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b } }))] } : m))] }, signal);
   const dec = new TextDecoder(); let buf = '', cost = null, cut = false, used = '';
   for await (const part of res.body) {
     buf += dec.decode(part, { stream: true });
@@ -98,7 +99,7 @@ async function withTools({ model, messages, asked, name, persona, memory, rules,
       let res; try { res = await post(model, { max: 6000, fast: short }, { stream: true, messages: talk, tools: box.tools, ...(last && { tool_choice: 'none' }) }, signal); } catch (e) { if (/tool/i.test(e.detail || '') && [400, 404].includes(e.status)) throw new Error('ce modèle ne sait pas utiliser tes applis. Choisis-en un autre sous la barre de texte.'); throw e; }
       await lines(res, (l) => { if (!l.startsWith('data: ') || l.startsWith('data: [DONE]')) return; let d; try { d = JSON.parse(l.slice(6)); } catch { return; } if (d.error) throw new Error(strong.trouble(+d.error.code || 500, JSON.stringify(d.error), id)?.text || d.error.message || 'Erreur du modèle'); const m = d.choices?.[0]?.delta; add(m?.content); for (const c of m?.tool_calls || []) { let at = c.index ?? 0; if (c.id && calls[at]?.id && calls[at].id !== c.id) { const old = calls.findIndex((x) => x?.id === c.id); at = old < 0 ? calls.length : old; } const k = calls[at] ||= { id: '', name: '', args: '' }; if (c.id) k.id = c.id; if (c.extra_content) k.extra = c.extra_content;  if (c.function?.name) k.name = c.function.name; k.args += c.function?.arguments || ''; } if (d.choices?.[0]?.finish_reason === 'length') cut = true; if (d.usage?.cost != null) cost = (cost || 0) + d.usage.cost; });
     } else {
-      const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: talk, ...(!last && { tools: box.tools }), stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: CTX, num_predict: short ? 700 : 3000, temperature: 0.3 } }) });
+      const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: talk, ...(!last && { tools: box.tools }), stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: short ? 700 : 3000, temperature: 0.3 } }) });
       let res = await ask(), why = res.ok ? '' : await res.text(); if (res.status === 400 && !/tool/i.test(why) && !NOTHINK.has(model)) { NOTHINK.add(model); res = await ask(); why = res.ok ? '' : await res.text(); }
       if (!res.ok) throw new Error(/tool/i.test(why) ? 'ce modèle ne sait pas utiliser tes applis. Prends qwen3.5:9b dans Modèles.' : `Ollama a répondu ${res.status}`);
       await lines(res, (l) => { const d = JSON.parse(l); if (d.error) throw new Error(d.error); add(d.message?.content); for (const c of d.message?.tool_calls || []) calls.push({ name: c.function?.name || '', args: c.function?.arguments || {} }); if (d.done_reason === 'length') cut = true; });
@@ -110,25 +111,25 @@ async function withTools({ model, messages, asked, name, persona, memory, rules,
 }
 
 // ---------- sur la machine ----------
-const CTX = 16384; // même taille que le moteur : sinon Ollama recharge le modèle à chaque bascule
+const size = require('./taille');
 const NOTHINK = new Set(); // modèles qui refusent l'option « think »
 function warm(model) {
-  return fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '30m', options: { num_ctx: CTX } }) }).then((r) => r.text()).catch(() => {});
+  return fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '30m', options: { num_ctx: size(model) } }) }).then((r) => r.text()).catch(() => {});
 }
 // Réponse directe et immédiate, pour la conversation vocale : pas d'outils, pas de réflexion longue.
-async function quick({ model, messages, asked, name, persona, signal, short, code, web, onText }) {
-  const system = code || `${persona}${/tuto[iy]|vouvo/i.test(persona) ? '' : '\n\n' + TU}\n\nTu t'appelles ${name}. ${TON} ${web ? web + ' ' + today() : `${BREF} ${clock(asked || messages)}`}`.trim();
-  const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages.slice(-20)], stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: CTX, num_predict: short ? 500 : code ? 9000 : 4096, temperature: code ? 0.2 : web ? 0.25 : 0.7 } }) });
-  let res = await ask();
-  if (res.status === 400 && !NOTHINK.has(model)) { NOTHINK.add(model); res = await ask(); }
-  if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
-  const dec = new TextDecoder(); let buf = '', cut = false;
-  for await (const part of res.body) {
-    buf += dec.decode(part, { stream: true });
-    const lines = buf.split('\n'); buf = lines.pop();
-    for (const l of lines) { if (!l.trim()) continue; const d = JSON.parse(l); if (d.error) throw new Error(d.error); if (d.message?.content) onText(d.message.content); if (d.done_reason === 'length') cut = true; }
-  }
-  return cut;
+async function quick({ model, messages, asked, name, persona, signal, short, code, web, think, coding, info = {}, onThink, onText }) {
+  const system = code || `${persona}${/tuto[iy]|vouvo/i.test(persona) ? '' : '\n\n' + TU}\n\nTu t'appelles ${name}. ${TON} ${web ? web + ' ' + today() : coding ? CODER : `${BREF} ${clock(asked || messages)}`}`.trim(), big = size(model) > 20000, t0 = Date.now();
+  let deep = !!think && !NOTHINK.has(model);
+  const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages.slice(-20)], stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: deep }), options: { num_ctx: size(model), num_predict: short ? 500 : deep ? (big ? 24000 : 11000) : code || coding ? (big ? 14000 : 9000) : 4096, temperature: deep ? 0.6 : code || coding ? 0.2 : web ? 0.25 : 0.7 } }) });
+  const go = async () => {
+    let res = await ask(); if (res.status === 400 && !NOTHINK.has(model)) { NOTHINK.add(model); deep = false; res = await ask(); }
+    if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
+    let cut = false, said = false;
+    await lines(res, (l) => { const d = JSON.parse(l); if (d.error) throw new Error(d.error); if (d.message?.thinking) onThink?.(d.message.thinking); if (d.message?.content) { if (!said && d.message.content.trim()) info.secs = Math.round((Date.now() - t0) / 1000); said = said || !!d.message.content.trim(); onText(d.message.content); } if (d.done_reason === 'length') cut = true; });
+    return { cut, said };
+  };
+  let r = await go(); if (!r.said && deep && think !== 'seul') { deep = false; r = await go(); } // il a réfléchi sans jamais répondre : on lui redemande une réponse directe
+  info.deep = deep; return r.cut;
 }
 
 async function local() {

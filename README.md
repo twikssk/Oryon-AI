@@ -8,8 +8,11 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Discuter**, à l'écrit ou à la voix : dis « OK Oryon ».
 - **Répondre avec le bon modèle** : sur ton PC pour le privé, en ligne pour le difficile.
 - **Agir sur ton PC** : ouvrir une appli, déplacer une fenêtre, régler le volume.
+- **Lancer plusieurs applis d'un coup** : « quand je dis programme 1, lance Discord et Steam ».
+- **Commander Discord à la voix** : couper ton micro, couper le son, raccrocher.
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
-- **Chercher sur Internet**, lire tes images et tes PDF, créer des images, t'aider à coder.
+- **Coder avec toi** : des sessions qui se gardent toutes seules, et un bouton « Tester » qui lance le code Python ou JavaScript à l'abri.
+- **Chercher sur Internet**, lire tes images et tes PDF, créer des images.
 
 ## Installer
 1. Télécharge le fichier `Oryon-AI.zip`, puis clic droit > **Extraire tout**.
@@ -32,6 +35,10 @@ Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.
 
 ## Un problème ?
 Ouvre une [issue](https://github.com/twikssk/oryon-ai/issues) avec ce que tu as fait et une capture. **Ne montre jamais une clé.**
+
+## Soutenir Oryon
+
+Oryon est gratuit. Si tu l'aimes, tu peux soutenir son développement : [faire un don](https://ko-fi.com/oryonai).
 
 ## Licence
 Utilisation gratuite et personnelle. Le code n'est pas libre : voir [LICENSE.txt](LICENSE.txt). Merci aux auteurs cités dans [CREDITS.md](CREDITS.md).

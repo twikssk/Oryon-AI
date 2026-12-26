@@ -7,7 +7,7 @@ const picker = (() => {
   const make = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
   const go = (n) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go`;
   const usd = (n) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $`;
-  const free = () => strong.LIST.filter((m) => strong.via(m.id) !== 'openrouter' || !list || list.some((x) => x.id === m.id && !(x.in + x.out))), good = (id) => strong.LIST.find((m) => strong.full(m.id) === id), label = (id) => (id === 'auto' ? 'Automatique' : good(id)?.name || (id.startsWith(P) ? names[id] || settings.online.find((o) => o.id === id)?.name || id.slice(P.length) : id));
+  const free = () => strong.LIST.filter((m) => strong.via(m.id) !== 'openrouter' || !list || list.some((x) => x.id === m.id && !(x.in + x.out))), good = (id) => strong.LIST.find((m) => strong.full(m.id) === id), label = (id) => (id === 'auto' ? 'Automatique' : good(id)?.name || (id.startsWith(P) ? names[id] || settings.online.find((o) => o.id === id)?.name || id.slice(P.length) : /^oryon\d+(\.\d+)?(:latest)?$/.test(id) ? 'Oryon ' + id.slice(5).replace(':latest', '') : id));
 
   async function fill() {
     const all = await api.models('local');
@@ -16,7 +16,7 @@ const picker = (() => {
     if (!known && locals.length) settings.model = locals[0].name;
     const group = (title, items) => { const g = make('optgroup'); g.label = title; g.append(...items.map(([v, t]) => new Option(t, v, false, v === settings.model))); return g; };
     const parts = [new Option('Automatique', 'auto', false, settings.model === 'auto')];
-    if (locals.length) parts.push(group('Sur cette machine', locals.map((m) => [m.name, m.name])));
+    if (locals.length) parts.push(group('Sur cette machine', locals.map((m) => [m.name, /^oryon\d+(\.\d+)?(:latest)?$/.test(m.name) ? 'Oryon ' + m.name.slice(5).replace(':latest', '') : m.name])));
     if (free().length) parts.push(group('En ligne, gratuits et puissants', free().map((m) => [strong.full(m.id), m.name + (keys && !keys[strong.via(m.id)] ? ' (clé à ajouter)' : '')])));
     const mine = settings.online.filter((o) => !strong.has(o.id.slice(P.length))); if (mine.length) parts.push(group('En ligne', mine.map((o) => [o.id, o.name])));
     $('model').replaceChildren(...parts, new Option('Gérer les modèles…', '+'));

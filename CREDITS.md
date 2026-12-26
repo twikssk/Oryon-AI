@@ -13,6 +13,9 @@ Oryon AI s'appuie sur le travail de beaucoup de monde. Chaque composant garde sa
 | [DOMPurify](https://github.com/cure53/DOMPurify) | Apache 2.0 ou MPL 2.0 |
 | [pdf.js](https://github.com/mozilla/pdf.js) | Apache 2.0 |
 | [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) | BSD 3 clauses |
+| [Pyodide](https://github.com/pyodide/pyodide) 314.0.8, pour tester le code Python | MPL 2.0 |
+| [Python](https://www.python.org) 3.14, inclus dans Pyodide | PSF |
+| [Pillow](https://github.com/python-pillow/Pillow), [NumPy](https://github.com/numpy/numpy) | MIT-CMU, BSD 3 clauses |
 | Modules Node dans `resources/app/node_modules` | MIT, BSD ou Apache 2.0, licence dans chaque dossier |
 
 Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8>. La version exacte d'espeak-ng utilisée est indiquée dans son dossier `cmake`.
