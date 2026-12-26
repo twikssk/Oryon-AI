@@ -195,6 +195,7 @@ function persona() { try { return fs.readFileSync(soul(), 'utf8').slice(0, 4000)
 const CODE = `Tu es un assistant de programmation dans un éditeur de code. Tu es à l'aise dans tous les langages courants.
 Quand on te demande de modifier le code : réponds par une ou deux phrases, puis donne le résultat dans UN SEUL bloc de code. Le bloc contient tout le fichier (ou toute la sélection fournie), en entier, sans jamais abréger avec des « ... » ni « reste du code inchangé ». Ne change que ce qui est demandé et garde le style et les commentaires existants.
 Quand on te pose une question : explique simplement, avec de courts extraits si besoin.
+Pour un nouveau programme : donne-le en entier, prêt à lancer, et écris son nom de fichier seul sur la ligne juste avant le bloc, par exemple snake.html. Une page ou un jeu web tient dans un seul fichier HTML, sauf si on demande plusieurs fichiers. L'appli crée le fichier elle-même : ne demande pas à la personne de copier le code.
 Si tu n'es pas sûr qu'une fonction ou une commande existe, dis-le. Réponds dans la langue de la personne et tutoie-la.`;
 // ---------- espace Code ----------
 let unsaved = 0, rootReady = null;
@@ -205,8 +206,15 @@ ipcMain.handle('code', async (_e, action, ...args) => {
     await rootReady; const to = String(args[0] || ''); if (![settings.codeRoot, ...(settings.codeRoots || [])].includes(to)) return { error: 'Ouvre d’abord ce dossier avec « Changer de dossier ».' };
     const old = (await files.handle('info')).ok?.root, r = await files.setRoot(to); if (r) return { ok: keep(r) }; await files.setRoot(old); return { error: 'Le dossier de cette session n’existe plus ou a été déplacé.' };
   }
-  if (action === 'sessions') { const l = readJson('sessions-code.json', []); return Array.isArray(l) ? l : []; }
-  if (action === 'keepSessions') { if (Array.isArray(args[0])) writeJson('sessions-code.json', args[0].slice(0, 200)); return null; }
+  if (['make', 'show', 'launch'].includes(action)) { // les fichiers qu'Oryon écrit : dans un dossier déjà choisi, sinon dans Documents/Oryon
+    const v = args[0] || {}, home = path.join(app.getPath('documents'), 'Oryon'), real = (p) => { try { return fs.realpathSync(p); } catch { return p; } }, may = [settings.codeRoot, ...(settings.codeRoots || []), home].filter(Boolean).map(real), root = v.root ? real(String(v.root)) : home;
+    if (v.root && !may.includes(root)) return { error: 'Ouvre d’abord ce dossier avec « Changer de dossier ».' };
+    try { if (action !== 'make') return { ok: await files.openMade(root, v.path, action === 'launch') }; if (!Array.isArray(v.files)) return { error: 'Rien à créer.' }; const r = await files.make(root, v.files, v.group); settings.codeRoots = [...new Set([...(settings.codeRoots || []), r.root])].slice(0, 60); writeJson('settings.json', settings); return { ok: r }; } catch (e) { console.error('créer', e.message); return { error: { ENOENT: 'Fichier introuvable : il a été déplacé ou supprimé.', EACCES: 'Windows refuse l’accès à ce dossier.', EPERM: 'Windows refuse l’accès à ce dossier.', ENOSPC: 'Le disque est plein.' }[e.code] || e.message }; }
+  }
+  if (action === 'sessions') { // une copie de secours à chaque ouverture : un fichier abîmé ne doit pas effacer les sessions
+    const l = readJson('sessions-code.json', null); if (Array.isArray(l)) { if (l.length) writeJson('sessions-code.secours.json', l); return l; } const old = readJson('sessions-code.secours.json', []); return Array.isArray(old) ? old : [];
+  }
+  if (action === 'keepSessions') { if (Array.isArray(args[0])) { writeJson('sessions-code.json', args[0]); pics.savedCode(args[0]); } return null; }
   if (action === 'unsaved') { unsaved = +args[0] || 0; return null; }
   await rootReady;
   return files.handle(action, ...args);
@@ -289,10 +297,11 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   const asked = typed ? [...messages.slice(0, -1), { role: 'user', content: typed }] : messages; // sans les consignes ni les souvenirs ajoutés
   if (mem.before || mem.after) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: mem.before + messages.at(-1).content + mem.after }];
   const pictured = !!messages.at(-1).images?.length, seeing = messages.some((m) => m.images?.length) ? await models.sees(model) : null;
+  if (code && pictured && seeing.ok === false && seeing.other) { model = seeing.other; seeing.ok = true; } // dans Coder, un modèle installé qui voit les images prend ce message
   if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, error: seeing.text }; }
   if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
   messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
-  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && !pictured && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {};
+  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {};
   const direct = async (rules) => {
     const think = coding && !rules && settings.think !== false; // pour du code, il réfléchit d'abord
     if (think) send('tool', 'think');
@@ -353,7 +362,7 @@ function applyShortcut(accel) {
   if (!accel) return true;
   try { return globalShortcut.register(accel, toggle); } catch { return false; }
 }
-function loadChats() { const all = readJson('chats.json', []); if (memory.load(all)) writeJson('chats.json', all); pics.start(all); return all; }
+function loadChats() { const all = readJson('chats.json', []); if (memory.load(all)) writeJson('chats.json', all); const had = readJson('sessions-code.json', null) || readJson('sessions-code.secours.json', null) || (fs.existsSync(file('sessions-code.json')) ? null : []); pics.start(all, Array.isArray(had) ? had : null); return all; }
 ipcMain.handle('memory', (_e, action, value) => {
   if (action === 'add') memory.add(String(value)); else if (action === 'remove') memory.remove(value); else if (action === 'clear') memory.clear();
   return memory.list();

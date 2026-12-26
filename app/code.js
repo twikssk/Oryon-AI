@@ -18,7 +18,7 @@ globalThis.coder = (() => {
   const RED = ['#ff2436', '#ff8a5c'];
   function sphere() {
     if (!shown) return; const b = $('work').getBoundingClientRect(); if (!b.width) return;
-    const r = Math.min(b.width * 0.24, b.height * 0.19, 190); orb.work({ x: b.left + b.width / 2, y: b.top + b.height * (active ? 0.52 : 0.40), r: active ? r * 1.25 : r, dim: active ? 0.085 : 1, tint: RED });
+    const r = Math.min(b.width * 0.24, b.height * 0.19, 190); orb.work({ x: b.left + b.width / 2, y: b.top + b.height * (active ? 0.52 : 0.40), r: active || ghost ? r * 1.25 : r, dim: active || ghost ? 0.085 : 1, tint: RED });
   }
   new ResizeObserver(sphere).observe($('work'));
   const redraw = window.refresh; // boutons des deux vues (renderer.js)
@@ -42,18 +42,28 @@ globalThis.coder = (() => {
   async function drawTree() {
     $('folderName').textContent = folder ? folder.name : ''; $('folder').hidden = !folder;
     $('openFolder').textContent = folder ? 'Changer de dossier' : 'Ouvrir un dossier';
-    $('tree').replaceChildren(...(folder ? await branch('', 0) : []));
+    const mark = ++drawing, rows = !folder ? [] : all ? await branch('', 0) : await mineOnly(); if (mark !== drawing) return; // un dessin plus récent a pris la suite
+    $('tree').replaceChildren(...rows); if (!folder) return;
+    if (!all && !rows.length) $('tree').append(el('p', 'treeHint', 'Le fichier que tu fais apparaîtra ici.'));
+    const b = el('button', 'treeAll', all ? 'Voir seulement mes fichiers' : 'Voir tout le dossier'); b.type = 'button'; b.onclick = () => { all = !all; drawTree(); }; $('tree').append(b);
+  }
+  // Par défaut : seulement les fichiers de cette session, ceux qu'Oryon a écrits et ceux qui sont ouverts
+  let all = false, drawing = 0;
+  function row(it, depth) {
+    const b = el('button', 'node' + (it.path === active?.path ? ' on' : '') + (expanded.has(it.path) ? ' open' : '')); b.style.paddingLeft = 8 + depth * 13 + 'px'; b.title = it.path; b.dataset.path = it.path; b.append(el('i', '', it.dir ? '›' : ''), el('span', '', it.name));
+    b.onclick = () => { if (!it.dir) return openFile(it.path); expanded.has(it.path) ? expanded.delete(it.path) : expanded.add(it.path); drawTree(); };
+    b.oncontextmenu = (e) => { e.preventDefault(); menu(it, b, e.clientX, e.clientY); }; return b;
+  }
+  async function mineOnly() {
+    const made = (cur?.messages || []).filter((m) => m.made?.root === folder.root).flatMap((m) => m.made.files), want = [...new Set([...made, ...open.keys()])], there = new Map(), out = [];
+    for (const p of want) { const d = dirname(p); if (!there.has(d)) { const r = await api.code('list', d); there.set(d, new Set((r.ok || []).map((x) => x.path))); } if (there.get(d).has(p) || open.has(p)) out.push(row({ path: p, name: want.some((q) => q !== p && base(q) === base(p)) ? p : base(p), dir: false }, 0)); }
+    return out;
   }
   async function branch(dir, depth) {
     const r = await api.code('list', dir), out = [];
     if (r.error) { if (!dir) msg(r.error); return out; }
     for (const it of r.ok) {
-      const b = el('button', 'node' + (it.path === active?.path ? ' on' : '') + (expanded.has(it.path) ? ' open' : ''));
-      b.style.paddingLeft = 8 + depth * 13 + 'px'; b.title = it.path; b.dataset.path = it.path;
-      b.append(el('i', '', it.dir ? '›' : ''), el('span', '', it.name));
-      b.onclick = () => { if (!it.dir) return openFile(it.path); expanded.has(it.path) ? expanded.delete(it.path) : expanded.add(it.path); drawTree(); };
-      b.oncontextmenu = (e) => { e.preventDefault(); menu(it, b, e.clientX, e.clientY); };
-      out.push(b);
+      out.push(row(it, depth));
       if (it.dir && expanded.has(it.path)) out.push(...await branch(it.path, depth + 1));
     }
     return out;
@@ -81,7 +91,7 @@ globalThis.coder = (() => {
   async function pick() {
     if ([...open.values()].some(dirty)) return msg('Enregistre tes fichiers avant de changer de dossier.');
     const r = await api.code('pick'); if (!r || r.root === folder?.root) return;
-    folder = r; open.clear(); expanded.clear(); active = null; msg(); display(); drawTree(); if (cur) cur.root = folder.root; keepAll();
+    folder = r; open.clear(); expanded.clear(); active = null; all = true; msg(); display(); drawTree(); if (cur) cur.root = folder.root; keepAll();
   }
 
   // ---------- sessions ----------
@@ -91,24 +101,29 @@ globalThis.coder = (() => {
     if (!cur) return; const at = cur.root || open.size ? folder : null; Object.assign(cur, { root: at?.root || '', dir: at?.name || '', files: [...open.keys()], file: active?.path || '' }); if (!cur.messages.length) return;
     if (!sessions.includes(cur)) sessions.unshift(cur); clearTimeout(saving); saving = setTimeout(store, 400);
   }
-  async function wake() { const l = await api.code('sessions'); sessions = l.filter((s) => s?.id && Array.isArray(s.messages)); cur = sessions[0] || fresh(); if (cur.messages.length) await reopen(cur, true); show(); }
+  async function wake() { const l = await api.code('sessions'); sessions = l.filter((s) => s?.id && Array.isArray(s.messages)); for (const s of sessions) { if (s.title === ALONE) s.title = 'Image'; for (const m of s.messages) if (m.images && m.content === ALONE) m.content = ''; } cur = sessions[0] || fresh(); if (cur.messages.length) await reopen(cur, true); show(); }
   async function reopen(s, quiet) { // remet le dossier et les fichiers de la session
     if (s.root && s.root !== folder?.root) {
       if ([...open.values()].some(dirty)) { msg('Enregistre tes fichiers avant de changer de session : elle est dans un autre dossier.'); return false; }
       const r = await api.code('goto', s.root); if (r.error) { if (!quiet) msg(r.error); return true; } folder = r.ok; open.clear(); expanded.clear(); active = null; display(); await drawTree();
     }
     if (!s.root) { if ([...open.values()].some(dirty)) { msg('Enregistre tes fichiers avant de changer de session.'); return false; } open.clear(); active = null; display(); } // née sans fichier : on repart de la discussion
-    if (s.root && s.root === folder?.root) { const want = s.file; for (const p of s.files || []) if (!open.has(p)) { const r = await api.code('read', p); if (!r.error) { const state = make(r.ok.text, p); open.set(p, { path: p, state, saved: state.doc, enc: r.ok.enc, bom: r.ok.bom, crlf: r.ok.crlf, mtime: r.ok.mtime }); } } active = open.get(want) || active || [...open.values()].at(-1) || null; display(); }
+    if (s.root && s.root === folder?.root) { tidy(s.files || []); const want = s.file; for (const p of s.files || []) if (!open.has(p)) { const r = await api.code('read', p); if (!r.error) { const state = make(r.ok.text, p); open.set(p, { path: p, state, saved: state.doc, enc: r.ok.enc, bom: r.ok.bom, crlf: r.ok.crlf, mtime: r.ok.mtime }); } } active = open.get(want) || active || [...open.values()].at(-1) || null; display(); }
     return true;
   }
+  const tidy = (keepers = []) => { for (const [p, f] of [...open]) if (!dirty(f) && !keepers.includes(p)) open.delete(p); if (active && !open.has(active.path)) active = [...open.values()].at(-1) || null; }; // chaque session n'a que ses fichiers ; ce qui n'est pas enregistré reste ouvert
   const nameOf = (s) => s.title || 'Nouvelle session';
   function show() { // la discussion de la session en cours
     $('sessName').textContent = nameOf(cur); const box = $('talkLog');
     box.replaceChildren(...cur.messages.map((m) => { if (m.role === 'user') return draw(m); const node = el('div', 'bot'); if (live?.m === m) live.node = node; bubble(node, m, m.target); return node; }));
     if (!cur.messages.length) box.append(el('p', 'sessHint', 'Nouvelle session. Demande un script, ou ouvre un fichier pour le modifier.')); box.scrollTop = box.scrollHeight;
   }
-  async function go(s) { $('sessPop').hidePopover(); if (s === cur) return; keepAll(); msg(); if (!(await reopen(s))) return; cur = s; show(); $('ask').focus(); }
-  function start() { if ($('sessPop').matches(':popover-open')) $('sessPop').hidePopover(); if (cur && !cur.messages.length) return $('ask').focus(); keepAll(); cur = fresh(); msg(); show(); $('ask').focus(); }
+  async function adopt(c) {
+    const s = { ...fresh(), root: '', dir: '', from: c.id, title: titleOf(c).slice(0, 80), at: Date.now(), messages: c.messages.filter((m) => ['user', 'assistant'].includes(m.role) && m.content).map((m) => ({ role: m.role, content: m.content, ...(m.images && { images: m.images }), ...(m.meta && { meta: m.meta }), ...(m.role === 'assistant' && { lang: m.content.match(/^```(\w+)/m)?.[1] }) })) };
+    await go(s); if (cur === s) { sessions.unshift(s); store(); }
+  }
+  async function go(s) { $('sessPop').hidePopover(); if (s === cur) return; keepAll(); msg(); if (!(await reopen(s))) return; cur = s; all = false; show(); drawTree(); $('ask').focus(); }
+  function start() { if ($('sessPop').matches(':popover-open')) $('sessPop').hidePopover(); if (cur && !cur.messages.length) return $('ask').focus(); keepAll(); tidy(); cur = fresh(); all = false; msg(); display(); show(); drawTree(); $('ask').focus(); }
   function drawSessions() {
     const p = $('sessPop'), l = [...sessions].sort((a, b) => b.at - a.at); p.replaceChildren(el('h2', '', 'Sessions')); if (!l.length) p.append(el('p', 'sessHint', 'Aucune session pour l’instant. Elle se garde toute seule dès ta première demande.'));
     for (const s of l) {
@@ -117,13 +132,17 @@ globalThis.coder = (() => {
       bin.onclick = () => { if (!row.dataset.sure) { row.dataset.sure = 1; const y = el('button', 'sure', 'Supprimer ?'); y.onclick = bin.onclick; bin.replaceWith(y); y.focus(); return; } if (live && s.messages.includes(live.m)) api.stop(busy?.id); sessions = sessions.filter((x) => x !== s); if (s === cur) { cur = fresh(); show(); } store(); drawSessions(); };
       row.append(b, pen, bin); p.append(row);
     }
+    // Le code demandé dans « Discuter » : on en fait une session, sans toucher à la discussion d'origine.
+    const had = new Set(sessions.map((s) => s.from)), past = chats.filter((c) => c.id !== 'demo' && !had.has(c.id) && c.messages.some((m) => m.role === 'assistant' && /```\w*\n/.test(m.content || ''))).sort((a, b) => lastAt(b) - lastAt(a));
+    if (past.length) p.append(el('h2', '', 'Code fait dans Discuter'));
+    for (const c of past) { const row = el('div', 'sess'), b = el('button', 'open'); b.append(el('b', '', titleOf(c)), el('small', '', `${when(lastAt(c))} · à reprendre ici`)); b.onclick = () => adopt(c); row.append(b); p.append(row); }
   }
   $('sessOpen').onclick = () => { const p = $('sessPop'); if (p.matches(':popover-open')) return p.hidePopover(); drawSessions(); p.showPopover(); const r = $('sessBar').getBoundingClientRect(); p.style.left = r.left + 8 + 'px'; p.style.top = r.bottom + 4 + 'px'; p.style.width = r.width - 16 + 'px'; };
   $('sessNew').onclick = start; addEventListener('beforeunload', () => { if (saving) store(); });
 
   // ---------- éditeur ----------
   function make(text, name) {
-    return cm.state(text, name, { onSave: save, onChange: (u) => { if (!active) return; active.state = u.state; if (u.docChanged) { drawTabs(); } drawDiff(); drawScope(); } });
+    return cm.state(text, name, { onSave: save, onChange: (u) => { if (!active || ghost) return; active.state = u.state; if (u.docChanged) { drawTabs(); } drawDiff(); drawScope(); } });
   }
   async function openFile(path) {
     if (!open.has(path)) {
@@ -133,18 +152,36 @@ globalThis.coder = (() => {
     }
     active = open.get(path); display(); return active;
   }
-  function display() {
+  // ---------- écriture en direct ----------
+  // Pendant qu'Oryon écrit, l'éditeur montre un brouillon : les nouvelles lignes remplacent les anciennes au fur et à mesure.
+  // Le vrai fichier n'est enregistré qu'à la fin, quand le code est complet.
+  let ghost = null;
+  function write(text, request, target, f) {
+    if (ghost?.off || (active && view && cm.pending(view)?.length)) return; const b = creer.live(text, request); if (!b || (target && !creer.fits(b.ext, target.path))) return;
+    if (!ghost || ghost.at !== b.at) {
+      const old = target && f ? f.state.doc.toString() : '', from = target?.sel ? target.from : 0, name = target ? target.path : b.name; ghost = { at: b.at, name, done: '', pos: from, stop: target?.sel ? from + target.sel.length : old.length };
+      $('codeEmpty').hidden = true; $('editor').hidden = false; $('editor').classList.add('writing'); view ||= cm.view($('editor')); view.setState(make(old, name)); view.contentDOM.blur(); drawTabs(); sphere();
+    }
+    if (!b.code.startsWith(ghost.done)) return; const add = b.code.slice(ghost.done.length); if (!add) return; ghost.done = b.code;
+    const doc = view.state.doc, lines = add.split('\n').length - 1; let to = ghost.pos; for (let i = 0; i < lines && to < ghost.stop; i++) { const l = doc.lineAt(to); to = Math.min(ghost.stop, l.to + 1); }
+    view.dispatch({ changes: { from: ghost.pos, to, insert: add }, selection: { anchor: ghost.pos + add.length }, scrollIntoView: true }); ghost.stop += add.length - (to - ghost.pos); ghost.pos += add.length;
+  }
+  function endWrite() { if (!ghost) return; const off = ghost.off; ghost = null; $('editor').classList.remove('writing'); if (!off) display(true); else drawTabs(); }
+
+  function display(quiet) {
+    if (ghost) { ghost.off = true; $('editor').classList.remove('writing'); } // il regarde un autre fichier : on le laisse tranquille
     $('codeEmpty').hidden = !!active; $('editor').hidden = !active; sphere();
-    if (active) { view ||= cm.view($('editor')); const f = active; view.setState(f.state); view.focus(); }
-    drawTabs(); drawDiff(); drawScope();
+    if (active) { view ||= cm.view($('editor')); const f = active; view.setState(f.state); if (quiet !== true) view.focus(); }
+    drawTabs(); drawDiff(); drawScope(); if (!all && folder && !$('tree').querySelector('input')) drawTree();
     for (const n of $('tree').children) n.classList?.toggle('on', !!active && n.dataset.path === active.path);
   }
   function drawTabs() {
     const files = [...open.values()], n = files.filter(dirty).length;
     api.code('unsaved', n);
     $('saveFile').disabled = !active || !dirty(active);
-    $('openTabs').replaceChildren(...files.map((f) => {
-      const t = el('div', 'ftab' + (f === active ? ' on' : '')), a = el('button', '', base(f.path) + (dirty(f) ? ' •' : '')), x = el('button', '', '×');
+    const inks = ghost && !ghost.off, ink = inks && !open.has(ghost.name) ? [Object.assign(el('div', 'ftab on ink'), { textContent: base(ghost.name) })] : [];
+    $('openTabs').replaceChildren(...ink, ...files.map((f) => {
+      const t = el('div', 'ftab' + ((inks ? f.path === ghost.name : f === active) ? ' on' : '') + (inks && f.path === ghost.name ? ' ink' : '')), a = el('button', '', base(f.path) + (dirty(f) ? ' •' : '')), x = el('button', '', '×');
       a.title = f.path; a.onclick = () => { active = f; display(); }; x.setAttribute('aria-label', `Fermer ${base(f.path)}`);
       x.onclick = () => {
         if (dirty(f) && x.textContent === '×') { x.textContent = 'Fermer sans enregistrer ?'; return; }
@@ -154,7 +191,7 @@ globalThis.coder = (() => {
     }));
   }
   async function save(force) {
-    const f = active; if (!f) return;
+    const f = active; if (!f) return; if (ghost) return msg('Oryon écrit : le fichier s’enregistre tout seul à la fin.');
     if (cm.pending(view)?.length) return msg('Garde ou refuse d’abord les changements proposés, puis enregistre.');
     const doc = f.state.doc, r = await call('write', { path: f.path, text: doc.toString(), enc: f.enc, bom: f.bom, crlf: f.crlf, mtime: f.mtime, force: force === true });
     if (!r) return;
@@ -165,7 +202,7 @@ globalThis.coder = (() => {
   }
   // Au retour dans l'appli, on recharge les fichiers changés ailleurs s'ils n'ont pas été touchés ici.
   async function recheck() {
-    if (!shown || !folder) return;
+    if (!shown || !folder || ghost) return;
     for (const f of [...open.values()]) {
       if (dirty(f)) continue;
       const r = await api.code('read', f.path); if (r.error || r.ok.mtime === f.mtime || dirty(f)) continue;
@@ -207,6 +244,27 @@ globalThis.coder = (() => {
     view.dispatch({ changes: { from: s.from, to: s.to, insert: block }, selection: { anchor: s.from + block.length }, scrollIntoView: true }); view.focus();
   }
 
+  // ---------- le code devient un fichier, sans rien demander ----------
+  async function deliver(chat, m, text, target, { isNew, root, f, all: sent }) {
+    if (creer.asks(text)) return; const here = chat === cur;
+    if (target && f && f.path === target.path) { // le fichier ouvert est modifié directement, avec un bouton pour revenir en arrière
+      const old = f.state.doc.toString(), code = creer.mainFor(m.content, f.path); if (!code || !here || open.get(f.path) !== f || old !== sent || (active === f && !ghost && cm.pending(view)?.length)) return; const fit = (t, like) => (like.endsWith('\n') || !like ? t : t.replace(/\n$/, ''));
+      if (!target.sel && old.length > 120 && code.length < old.length * 0.5) return msg('Oryon n’a donné qu’un morceau du code : je n’ai pas touché à ton fichier. « Insérer » le place au curseur.');
+      const next = target.sel ? old.slice(0, target.from) + fit(code, target.sel) + old.slice(target.from + target.sel.length) : fit(code, old); if (next === old) return;
+      const w = await api.code('write', { path: f.path, text: next, enc: f.enc, bom: f.bom, crlf: f.crlf, mtime: f.mtime }); if (w.error || w.ok.conflict) return msg(w.error || 'Ce fichier a été modifié par un autre programme : je n’y ai pas touché.');
+      f.state = make(next, f.path); f.saved = f.state.doc; f.mtime = w.ok.mtime; f.enc = w.ok.enc; if (!ghost && active === f) { view.setState(f.state); drawTabs(); } m.before = old; m.made = { root: folder.root, dir: folder.name, files: [f.path], changed: true }; return;
+    }
+    if (target || !(isNew || !chat.messages.some((x) => x.made))) return; const list = creer.parse(m.content, isNew ? text : chat.title); if (!list.length) return;
+    const k = await api.code('make', { root, files: list, group: creer.slug(isNew ? text : chat.title) }); if (k.error) { m.error = `Le fichier n’a pas pu être créé : ${k.error}`; return; } m.made = k.ok; chat.root ||= k.ok.root; chat.dir ||= k.ok.dir;
+    if (!here || chat !== cur) { chat.files = [...new Set([...(chat.files || []), ...k.ok.files])]; chat.file = k.ok.files[0]; return; }
+    if (folder?.root !== k.ok.root) { if ([...open.values()].some(dirty)) return; const g = await api.code('goto', k.ok.root); if (g.error) return; folder = g.ok; open.clear(); expanded.clear(); active = null; }
+    for (const p of k.ok.files) for (let d = dirname(p); d; d = dirname(d)) expanded.add(d); for (const p of [...k.ok.files].reverse()) await openFile(p); all = false; await drawTree(); $('ask').focus();
+  }
+  async function undo(m) { // revient au fichier d'avant cette réponse
+    const p = m.made.files[0]; if (m.made.root !== folder?.root) return msg('Ce fichier est dans un autre dossier.'); const f = await openFile(p); if (!f) return; if (dirty(f)) return msg('Enregistre d’abord tes changements.');
+    const w = await call('write', { path: p, text: m.before, enc: f.enc, bom: f.bom, crlf: f.crlf, mtime: f.mtime }); if (!w) return; if (w.conflict) return msg('Ce fichier a été modifié par un autre programme.'); f.state = make(m.before, p); f.saved = f.state.doc; f.mtime = w.mtime; view.setState(f.state); drawTabs(); drawDiff(); m.made.undone = true; delete m.before; store(); show();
+  }
+
   // ---------- IA ----------
   function selection() { const s = active?.state.selection.main; return s && !s.empty ? s : null; }
   function drawScope() {
@@ -216,12 +274,12 @@ globalThis.coder = (() => {
   }
   function refresh() {
     if (!started) return;
-    $('askGo').textContent = busy ? 'Arrêter' : 'Demander'; $('askGo').disabled = !busy && (!canSend() || !$('ask').value.trim());
+    $('askGo').textContent = busy ? 'Arrêter' : 'Demander'; $('askGo').disabled = !busy && (!canSend() || pieces.code.busy || (!$('ask').value.trim() && !pieces.code.any));
   }
   const fence = (t) => { let f = '```'; while (t.includes(f)) f += '`'; return f; };
   const quote = (t, p) => { const f = fence(t); return `${f}${p.split('.').pop()}\n${t}${t.endsWith('\n') ? '' : '\n'}${f}`; };
   function bubble(node, m, target) {
-    fillBot(node, m);
+    fillBot(node, m); if (m.made && m.made.changed) { node.querySelector('.made')?.remove(); node.append(...creer.badge(m, () => undo(m))); }
     if (m.note) return; // boutons seulement une fois la réponse finie
     node.querySelectorAll('pre').forEach((pre) => {
       const block = pre.querySelector('code')?.textContent; if (!block) return;
@@ -231,9 +289,11 @@ globalThis.coder = (() => {
       pre.append(acts);
     });
   }
+  // Une image envoyée seule : cette consigne part au modèle, elle ne s'affiche jamais
+  const ALONE = 'Code ce que montre cette image.';
   async function send() {
-    const text = $('ask').value.trim(); if (!text || busy || !canSend()) return;
-    const f = active, s = selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
+    const tray = pieces.code, shown0 = tray.any, typed = $('ask').value.trim(); if ((!typed && !shown0) || tray.busy || busy || !canSend()) return; const text = typed || ALONE;
+    const isNew = creer.fresh(text) || (shown0 && creer.copy(typed)), f = isNew && active && !selection() && active.state.doc.toString().trim() ? null : active, s = f && selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
     const small = online() ? 200000 : localMax();
     if ((sel || all).length > small) return msg(online() ? 'Ce fichier est trop long. Sélectionne la partie à modifier.' : 'Ce fichier est trop long pour un modèle local. Sélectionne la partie à modifier, ou choisis un modèle en ligne.');
     msg();
@@ -241,21 +301,21 @@ globalThis.coder = (() => {
     if (f && sel) sent = (all.length <= small ? `Fichier ${f.path}, pour le contexte :\n${quote(all, f.path)}\n\n` : `Extrait de ${f.path}.\n\n`) + `Partie sélectionnée, la seule à modifier. Dans le bloc de code, renvoie uniquement cette partie :\n${quote(sel, f.path)}\n\n`;
     else if (f && all.trim()) sent = `Fichier ${f.path} :\n${quote(all, f.path)}\n\n`;
     else if (f) sent = `Le fichier ${f.path} est vide.\n\n`;
-    const target = f && { path: f.path, sel, from: s?.from };
+    const from = folder?.root || ''; const target = f && { path: f.path, sel, from: s?.from };
     // Les anciens échanges restent courts : le fichier ouvert fait foi. Sans fichier ouvert, le dernier code donné part en entier, sinon il ne peut que le réécrire de zéro.
-    const chat = cur, before = chat.messages.slice(-6), lastCode = !f ? before.findLast((m) => m.role === 'assistant' && m.content.includes('```') && m.content.length <= small) : null;
-    const past = before.map((m) => ({ role: m.role, content: m === lastCode ? m.content : m.content.replace(/```[\s\S]*?(?:```|$)/g, '[ancien code]').slice(0, 1500) || '…' }));
-    const user = { role: 'user', content: text }, reply = { role: 'assistant', content: '', note: 'Réflexion…', ...(target && { target: { path: target.path, sel: target.sel || '', from: target.from } }) };
-    if (!chat.messages.length) { $('talkLog').replaceChildren(); if (!chat.title) chat.title = text.replace(/\s+/g, ' ').slice(0, 60); $('sessName').textContent = nameOf(chat); } chat.messages.push(user, reply); chat.at = Date.now(); $('ask').value = ''; $('ask').style.height = 'auto'; keepAll();
+    const chat = cur, before = chat.messages.slice(-6), lastCode = !f && !isNew ? before.findLast((m) => m.role === 'assistant' && m.content.includes('```') && m.content.length <= small) : null;
+    const past = before.map((m) => ({ role: m.role, content: m === lastCode ? m.content : m.content.replace(/```[\s\S]*?(?:```|$)/g, '[ancien code]').slice(0, 1500) || (m.images ? '(image envoyée sans texte)' : '…'), ...(m.images && !isNew && { images: m.images }) }));
+    const images = tray.take(), user = { role: 'user', content: typed, ...(images.length && { images }) }, reply = { role: 'assistant', content: '', note: 'Réflexion…', ...(target && { target: { path: target.path, sel: target.sel || '', from: target.from } }) };
+    if (!chat.messages.length) { $('talkLog').replaceChildren(); if (!chat.title) chat.title = (typed || 'Image').replace(/\s+/g, ' ').slice(0, 60); $('sessName').textContent = nameOf(chat); } chat.messages.push(user, reply); chat.at = Date.now(); $('ask').value = ''; $('ask').style.height = 'auto'; keepAll();
     const box = $('talkLog'), node = el('div', 'bot'); box.append(draw(user), node); live = { m: reply, node };
     let queued = false;
-    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) return; bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
+    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) { if (ghost) ghost.off = true; return; } if (busy && !creer.asks(text)) write(reply.content, isNew ? text : chat.title || text, target, f); bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
     paint(); box.scrollTop = box.scrollHeight;
     const id = crypto.randomUUID(), asked = settings.model;
     busy = { id, on(m) { if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
     redraw();
     orb.set({ mode: 'think' }); // la sphère s'active pendant qu'il écrit
-    const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text }], code: true });
+    const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true });
     busy = null; if (r.text?.length > reply.content.length) reply.content = r.text; reply.note = ''; orb.set({ mode: 'idle' });
     reply.lang = reply.content.match(/^```(\w+)/m)?.[1];
     if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
@@ -263,9 +323,11 @@ globalThis.coder = (() => {
     else if (r.cut) reply.error = 'La réponse a été coupée car trop longue. Sélectionne une partie du fichier et redemande.';
     else if (!reply.content) reply.error = 'Réponse vide. Reformule ou réessaie.';
     if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
-    const here = live?.node || node; live = null; if (chat === cur) { bubble(here, reply, target); } chat.at = Date.now(); if (sessions.includes(chat)) store(); redraw();
+    if (r.ok && !r.stopped && !r.cut && reply.content) await deliver(chat, reply, text, target, { isNew, root: chat.root || from, f, all }); endWrite();
+    const here = live?.node || node; live = null; if (chat === cur) { const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 160; bubble(here, reply, target); if (stick) box.scrollTop = box.scrollHeight; } chat.at = Date.now(); if (sessions.includes(chat)) store(); redraw();
   }
 
+  $('askPic').onclick = () => $('askFile').click(); $('askFile').onchange = () => { const l = [...$('askFile').files]; $('askFile').value = ''; if (l.length) { msg(); pieces.code.add(l); } };
   $('openFolder').onclick = pick; $('newFile').onclick = () => newFile(); $('saveFile').onclick = () => save();
   $('diffYes').onclick = () => { active.before = null; cm.settle(view); drawDiff(); view.focus(); };
   $('diffNo').onclick = () => { const t = active.before; cm.settle(view); if (t != null) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }); active.before = null; drawDiff(); };
@@ -276,6 +338,7 @@ globalThis.coder = (() => {
     ask4name(it.name, (b) => node.replaceWith(b), async (name) => {
       const r = await call('rename', it.path, name); if (!r) return;
       for (const f of [...open.values()]) if (f.path === it.path || f.path.startsWith(it.path + '/')) { open.delete(f.path); f.path = r.path + f.path.slice(it.path.length); open.set(f.path, f); }
+      for (const m of cur?.messages || []) if (m.made?.root === folder.root) m.made.files = m.made.files.map((p) => (p === it.path || p.startsWith(it.path + '/') ? r.path + p.slice(it.path.length) : p)); keepAll();
       drawTabs(); drawScope();
     });
   };

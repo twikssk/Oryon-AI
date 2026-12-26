@@ -74,4 +74,22 @@ async function handle(action, ...args) {
   try { return { ok: await actions[action](...args) }; }
   catch (e) { return { error: { ENOENT: 'Fichier introuvable.', EACCES: 'Accès refusé par le système.', EPERM: 'Accès refusé par le système.', EBUSY: 'Fichier utilisé par un autre programme.', EROFS: 'Dossier en lecture seule.' }[e.code] || e.message }; }
 }
-module.exports = { setRoot, pick, handle };
+// Les fichiers écrits par Oryon. Rien n'est jamais écrasé : si le nom est pris, on ajoute un numéro.
+const BAD = /[<>:"|?*\u0000-\u001f]/, WIN = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i;
+const within = (dir, rel) => { const p = path.resolve(dir, String(rel)); if (!p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)) throw new Error('Chemin hors du dossier.'); return p; };
+const free = async (p) => !(await fs.lstat(p).catch(() => null));
+async function make(home, items, group) {
+  await fs.mkdir(home, { recursive: true }); const dir = await fs.realpath(home);
+  const list = items.slice(0, 12).map(({ name, text }) => ({ text: String(text).slice(0, MAX), parts: String(name).replace(/\\/g, '/').split('/').filter(Boolean) })); if (!list.length || list.some((x) => !x.parts.length || x.parts.some((s) => s === '..' || s === '.' || BAD.test(s) || WIN.test(s) || /[. ]$/.test(s)))) throw new Error('Nom de fichier invalide.');
+  let sub = ''; if (list.length > 1) { const g = String(group || 'projet').replace(/[^\w-]/g, '') || 'projet'; for (let i = 1; ; i++) { sub = i > 1 ? `${g}-${i}` : g; if (await free(within(dir, sub))) break; } }
+  const out = [];
+  for (const { parts, text } of list) {
+    let rel = [...(sub ? [sub] : []), ...parts].join('/'); const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); await fs.mkdir(path.dirname(within(dir, rel)), { recursive: true });
+    const up = await fs.realpath(path.dirname(within(dir, rel))); if (up !== dir && !up.startsWith(dir + path.sep)) throw new Error('Chemin hors du dossier.');
+    for (let i = 1; ; i++) { if (i > 1) rel = `${stem}-${i}${ext}`; try { await fs.writeFile(within(dir, rel), text, { flag: 'wx' }); break; } catch (e) { if (e.code !== 'EEXIST' || i > 500) throw e; } }
+    out.push(rel);
+  }
+  return { root: dir, dir: path.basename(dir), files: out };
+}
+async function openMade(dir, rel, launch) { const p = await fs.realpath(within(dir, rel)); within(await fs.realpath(dir), path.relative(await fs.realpath(dir), p)); if (!launch) { shell.showItemInFolder(p); return {}; } if (!/\.html?$/i.test(p)) throw new Error('Seules les pages web s’ouvrent d’ici.'); const e = await shell.openPath(p); if (e) throw new Error('Impossible d’ouvrir la page.'); return {}; }
+module.exports = { setRoot, pick, handle, make, openMade };

@@ -69,8 +69,9 @@
       <div id="talkLog" aria-live="polite"></div>
       <form id="askForm">
         <p id="scope"></p>
+        <div id="askPieces" aria-label="Images à envoyer" hidden></div>
         <textarea id="ask" rows="2" aria-label="Demande à l’IA" placeholder="Que veux-tu coder ou modifier ?"></textarea>
-        <div class="row" id="askRow"><button type="submit" id="askGo" class="primary">Demander</button></div>
+        <div class="row" id="askRow"><button type="button" id="askPic" title="Ajouter une image (ou colle-la avec Ctrl+V)" aria-label="Ajouter une image"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.700" cy="9.700" r="1.700"/><path d="M4 17l5-4.500 3.500 3 3.500-3.500 4.500 4.500"/></svg></button><input type="file" id="askFile" accept="image/*" multiple hidden><button type="submit" id="askGo" class="primary">Demander</button></div>
       </form>
     </div>
   </section>
@@ -212,6 +213,7 @@
 <script src="welcome.js"></script><script src="names.js"></script><script src="hand.js"></script>
 <script src="appname.js"></script><script src="desk.js"></script><script src="shelf.js"></script><script src="showroom.js"></script><script src="atelier.js"></script>
 <script src="vendor/codemirror.js"></script>
+<script src="creer.js"></script>
 <script src="code.js"></script>
 <script src="paint.js"></script>
 <script src="views.js"></script>

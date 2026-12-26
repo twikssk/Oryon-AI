@@ -75,7 +75,7 @@ function fillBot(node, m) {
       hear.classList.add('on'); name('Arrêter'); try { await talk.read(m.content); } finally { hear.classList.remove('on'); name('Écouter'); }
     }; box.append(copy, hear, ...tester.button(m)); node.append(box);
   }
-  node.append(...tester.badge(m));
+  node.append(...tester.badge(m)); if (m.made) node.append(...creer.badge(m));
 }
 function draw(m) {
   if (m.role === 'user') { const n = el('div', 'user'); if (m.images?.length) { n.classList.add('has'); n.append(pieces.show(m.images)); } if (m.content) n.append(el('div', '', m.content)); return n; }
@@ -228,7 +228,7 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; chats.unshift(current); }
   const images = pieces.take(), LOOK = 'Regarde cette image et dis-moi ce que tu vois.';
   current.messages.push({ role: 'user', content: text, at: Date.now(), ...(images.length && { images }) });
-  const history = current.messages.filter((m) => m.content || m.images).map(({ role, content, images }) => ({ role, content: content || LOOK, ...(images && { images }) }));
+  const own = current, history = current.messages.filter((m) => m.content || m.images).map(({ role, content, images }) => ({ role, content: content || LOOK, ...(images && { images }) }));
   const speech = tongue.plan(current, text, heard);
   talk.speakIn(speech.now || heard, speech.once);
   const o = !images.length && scene.order(text), shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
@@ -262,6 +262,10 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
   else if (!reply.content && !r.stopped) reply.error = 'Réponse vide. Reformule ou réessaie.';
   if (r.priv) reply.priv = true; if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
+  if (r.ok && !r.stopped && !r.cut && !images.length && reply.content.includes('```')) { // il a écrit un programme : on en fait un vrai fichier
+    const past = own.messages.find((m) => m.made), again = !creer.fresh(text) && past, list = !creer.asks(text) && (creer.fresh(text) || again) ? creer.parse(reply.content, creer.fresh(text) ? text : past.made.files[0].split('/').pop().replace(/(?:-\d+)?\.\w+$/, '')) : [];
+    if (list.length) { const k = await api.code('make', { files: list, group: creer.slug(text) }); if (k.ok) reply.made = { ...k.ok, dir: 'Documents\\Oryon' }; else reply.error = `Le fichier n’a pas pu être créé : ${k.error}`; }
+  }
   busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus();
   return reply.content;
 }

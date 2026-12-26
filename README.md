@@ -11,7 +11,7 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Lancer plusieurs applis d'un coup** : « quand je dis programme 1, lance Discord et Steam ».
 - **Commander Discord à la voix** : couper ton micro, couper le son, raccrocher.
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
-- **Coder avec toi** : des sessions qui se gardent toutes seules, et un bouton « Tester » qui lance le code Python ou JavaScript à l'abri.
+- **Coder avec toi** : il crée le fichier et l'écrit en direct sous tes yeux, il code à partir d'une image, et tes sessions se gardent toutes seules. Un bouton « Tester » lance le code Python ou JavaScript à l'abri.
 - **Chercher sur Internet**, lire tes images et tes PDF, créer des images.
 
 ## Installer
