@@ -1,0 +1,447 @@
+// Processus principal : fenêtre, moteur OpenJarvis/Ollama, stockage local.
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, shell, session, nativeImage, utilityProcess, systemPreferences, dialog } = require('electron');
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
+const OLLAMA = 'http://127.0.0.1:11434';
+const EDITION = require('./edition.js'), LOCAL = 'qwen3.5:9b';
+const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: false, barge: true, wake: true, mic: '', web: true, memory: true, online: [], codeRoot: '' };
+
+const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), music = require('./music.js');
+const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js');
+let win, tray, settings, quitting = false, cleaned = false, booting = null;
+let status = { state: 'starting', text: 'Démarrage…' };
+const children = {};
+const requests = new Map();
+
+// ---------- stockage ----------
+const file = (n) => path.join(app.getPath('userData'), n);
+function readJson(n, fallback) {
+  try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return fallback; }
+}
+function writeJson(n, data) {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  const tmp = file(n + '.tmp');
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, file(n));
+}
+
+const memory = require('./memory.js')({ read: readJson, write: writeJson, model: () => (settings.model === 'auto' ? baseName() : settings.model), active: () => requests.size > 0 || quitting, enabled: () => settings.memory });
+
+// ---------- moteur ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function up(url) {
+  try { return (await fetch(url, { signal: AbortSignal.timeout(2500) })).ok; } catch { return false; }
+}
+function setStatus(state, text, absent) {
+  status = { state, text, absent };
+  if (win && !win.isDestroyed()) win.webContents.send('status', status);
+}
+function run(key, exe, args, cwd) {
+  const log = fs.openSync(file(key + '.log'), 'w');
+  const child = spawn(exe, args, { cwd, windowsHide: true, stdio: ['ignore', log, log], env: { ...process.env, PYTHONUTF8: '1' } });
+  fs.closeSync(log);
+  child.on('error', () => { child.failed = true; });
+  child.on('exit', () => {
+    child.failed = true;
+    if (children[key] !== child) return;
+    delete children[key];
+    if (!quitting && status.state === 'ready') setStatus('error', 'Le moteur s’est arrêté.');
+  });
+  children[key] = child;
+  return child;
+}
+async function waitFor(url, child, seconds) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
+    if (await up(url)) return true;
+    if (child.failed || quitting) return false;
+    await sleep(200);
+  }
+  return false;
+}
+function enginePaths() {
+  if (MAC) {
+    const src = path.join(process.env.OPENJARVIS_HOME || path.join(os.homedir(), '.openjarvis'), 'src');
+    const apps = ['/Applications', path.join(os.homedir(), 'Applications')].map((d) => d + '/Ollama.app/Contents/Resources/ollama');
+    return { src, jarvis: path.join(src, '.venv/bin/jarvis'), ollama: [...apps, '/opt/homebrew/bin/ollama', '/usr/local/bin/ollama'].find((p) => fs.existsSync(p)) || 'ollama' };
+  }
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const src = path.join(process.env.OPENJARVIS_HOME || path.join(local, 'OpenJarvis'), 'src');
+  return {
+    src,
+    jarvis: process.env.TWIKS_JARVIS || path.join(src, '.venv', 'Scripts', 'jarvis.exe'),
+    ollama: path.join(local, 'Programs', 'Ollama', 'ollama.exe'),
+  };
+}
+async function boot() {
+  const p = enginePaths();
+  if (!(await up(OLLAMA + '/api/tags'))) {
+    if (!fs.existsSync(p.ollama) && spawnSync(WIN ? 'where' : 'which', ['ollama'], { windowsHide: true }).status !== 0) return setStatus('error', 'Ollama n’est pas installé sur cet ordinateur.', true);
+    setStatus('starting', 'Démarrage d’Ollama…');
+    const c = run('ollama', fs.existsSync(p.ollama) ? p.ollama : 'ollama', ['serve']);
+    if (!(await waitFor(OLLAMA + '/api/tags', c, 40))) return setStatus('error', `Ollama ne démarre pas. Ouvre-le depuis ${MAC ? 'le dossier Applications' : 'le menu Démarrer'}, puis réessaie.`);
+  }
+  setStatus('ready', 'Prêt'); // on peut déjà discuter : le reste se charge derrière
+}
+const start = () => (booting ||= boot().catch((e) => setStatus('error', e.message)).finally(() => { booting = null; }));
+
+function kill(child) {
+  if (!child.pid || child.exitCode !== null) return;
+  if (WIN) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+  else child.kill();
+}
+// Décharge les modèles de la carte graphique.
+async function freeGpu() {
+  voice?.kill();
+  return unload();
+}
+async function unload() { // seulement les modèles de discussion
+  memory.pause();
+  try {
+    const { models = [] } = await (await fetch(OLLAMA + '/api/ps', { signal: AbortSignal.timeout(2500) })).json();
+    await Promise.all(models.map((m) => fetch(OLLAMA + '/api/generate', {
+      method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(5000),
+    })));
+    return true;
+  } catch { return false; }
+}
+
+// ---------- voix ----------
+// Un seul processus télécharge, pour toute l'appli : jamais deux fois le même fichier en même temps.
+let loader = null, voices = { state: 'idle' }, voicesTimer = null;
+const voiceDir = () => process.env.TWIKS_VOICE_DIR || file('voix');
+function setVoices(s) { voices = s; if (win && !win.isDestroyed()) win.webContents.send('voices', s); }
+function startLoader() {
+  if (loader) return loader;
+  const needed = new Set(), l = utilityProcess.fork(path.join(__dirname, 'download.js'), [], { env: { ...process.env, TWIKS_VOICE_DIR: voiceDir() }, serviceName: 'Oryon AI installation des voix' });
+  l.need = (m) => { needed.add(m.name); l.postMessage(m); };
+  l.on('message', (m) => {
+    if (m.type === 'progress') {
+      setVoices({ state: 'loading', percent: m.overall });
+      if (needed.has(m.name) && win && !win.isDestroyed()) win.webContents.send('voice', m);
+    } else if (m.type === 'got') { needed.delete(m.name); voice?.postMessage(m); }
+    else if (m.type === 'failed') { setVoices({ state: 'failed', error: m.error }); retryVoices(); }
+    else if (m.type === 'complete') setVoices({ state: 'done' });
+  });
+  l.on('exit', () => {
+    if (loader === l) loader = null;
+    for (const name of needed) voice?.postMessage({ type: 'got', name, error: 'Le téléchargement s’est arrêté' });
+    if (!quitting && voices.state === 'loading') { setVoices({ state: 'failed', error: 'Le téléchargement s’est arrêté' }); retryVoices(); }
+  });
+  return (loader = l);
+}
+const installVoices = () => { clearTimeout(voicesTimer); if (!quitting) startLoader().postMessage({ type: 'all', fr: settings.voiceFr }); };
+function retryVoices() { clearTimeout(voicesTimer); voicesTimer = setTimeout(installVoices, 10 * 60e3); }
+ipcMain.handle('installVoices', () => installVoices());
+
+let voice = null;
+function startVoice() {
+  if (voice) return voice;
+  const v = utilityProcess.fork(path.join(__dirname, 'voice.js'), [], { env: { ...process.env, TWIKS_VOICE_DIR: voiceDir() }, serviceName: 'Oryon AI voix', stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = fs.createWriteStream(file('voix.log'));
+  for (const s of [v.stdout, v.stderr]) s.on('data', (d) => log.write(d));
+  const send = (m) => { if (win && !win.isDestroyed()) win.webContents.send('voice', m); };
+  v.postMessage({ type: 'main', lang: settings.lang });
+  v.on('message', (m) => (m.type === 'need' ? startLoader().need(m) : send(m)));
+  v.on('exit', (code) => { log.end(`\nArrêt du moteur vocal, code ${code}\n`); if (voice === v) voice = null; send({ type: 'exit' }); });
+  return (voice = v);
+}
+ipcMain.on('voice', async (_e, m) => {
+  if (MAC && m.type === 'load') await systemPreferences.askForMediaAccess('microphone');
+  if (!quitting && (voice || m.type === 'load' || m.type === 'speak')) startVoice().postMessage(m); });
+
+// Garde le fichier de personnalité à jour : langue de l'utilisateur et nom choisi dans les réglages.
+const TU = 'Tutoie toujours la personne, comme un pote : dis « tu », « ton », « tes », jamais « vous ». Dans les autres langues, utilise aussi la forme familière. Exception : dans un mail, une lettre ou un texte destiné à quelqu’un d’autre, garde le ton adapté à cette personne.';
+function tidyPersona(oldName = 'TWIKS AI') {
+  const p = path.join(process.env.OPENJARVIS_HOME || path.join(os.homedir(), '.openjarvis'), 'SOUL.md');
+  try {
+    const s = fs.readFileSync(p, 'utf8');
+    const n = s.replace('Réponds toujours en français, de façon concise et directe, sauf si on te demande une autre langue.', 'Réponds dans la langue de la personne qui te parle (français par défaut), de façon concise et directe.')
+      .replace(/, de façon concise et directe(?=[.,])/g, ', simplement et en peu de mots')
+      .replace(/^Tu es ([^,\n]+),/m, (all, n) => (['Jarvis', 'TWIKS AI', oldName].includes(n) ? `Tu es ${settings.name},` : all));
+    const t = /tuto[iy]|vouvo/i.test(n) ? n : `${n.trimEnd()}\n\n${TU}\n`; // un choix déjà écrit dans le fichier reste
+    if (t !== s) fs.writeFileSync(p, t);
+  } catch { /* pas de fichier : rien à changer */ }
+}
+
+// Le programme installé garde son nom d'origine (ses données y sont rattachées) ; sous Windows on met au moins les raccourcis à jour (nom et logo).
+function renameShortcuts() {
+  if (!WIN || !app.isPackaged) return;
+  // Copie à un endroit fixe : le dossier de chaque version finit par être supprimé.
+  const logo = file('oryon.ico'); try { fs.copyFileSync(path.join(__dirname, 'icon.ico'), logo); } catch { return; }
+  for (const d of [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')]) {
+    const from = path.join(d, 'TWIKS AI.lnk'), to = path.join(d, 'Oryon AI.lnk');
+    try { if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+      const l = fs.existsSync(to) && shell.readShortcutLink(to);
+      if (l && l.icon !== logo) shell.writeShortcutLink(to, 'update', { ...l, icon: logo, iconIndex: 0 });
+    } catch { /* raccourci protégé : il garde l'ancien nom */ }
+  }
+  // Dans le menu Démarrer, pour trouver l'appli en tapant « oryon ». Refait s'il manque ou si le dossier de l'appli a bougé.
+  const exe = process.execPath, dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), to = path.join(dir, 'Oryon AI.lnk');
+  if (exe.toLowerCase().startsWith(app.getPath('temp').toLowerCase())) return; // lancée depuis le zip : cet emplacement va disparaître
+  let l = null; try { l = shell.readShortcutLink(to); } catch { /* pas encore de raccourci */ }
+  if (l?.target.toLowerCase() === exe.toLowerCase()) return;
+  try { fs.mkdirSync(dir, { recursive: true }); shell.writeShortcutLink(to, l ? 'replace' : 'create', { target: exe, cwd: path.dirname(exe), description: 'Oryon AI', icon: logo, iconIndex: 0 }); } catch (e) { console.error('raccourci', e); }
+}
+
+// ---------- discussion ----------
+// Son caractère : celui d'OpenJarvis s'il existe déjà, sinon un fichier à lui
+const soul = () => { const old = path.join(process.env.OPENJARVIS_HOME || path.join(os.homedir(), '.openjarvis'), 'SOUL.md'); return fs.existsSync(old) ? old : file('personnalite.md'); };
+const nature = () => `Tu es ${settings.name}, un assistant personnel. Réponds dans la langue de la personne qui te parle (français par défaut), simplement et en peu de mots.\n`;
+function persona() { try { return fs.readFileSync(soul(), 'utf8').slice(0, 4000); } catch { return nature(); } }
+const CODE = `Tu es un assistant de programmation dans un éditeur de code. Tu es à l'aise dans tous les langages courants.
+Quand on te demande de modifier le code : réponds par une ou deux phrases, puis donne le résultat dans UN SEUL bloc de code. Le bloc contient tout le fichier (ou toute la sélection fournie), en entier, sans jamais abréger avec des « ... » ni « reste du code inchangé ». Ne change que ce qui est demandé et garde le style et les commentaires existants.
+Quand on te pose une question : explique simplement, avec de courts extraits si besoin.
+Si tu n'es pas sûr qu'une fonction ou une commande existe, dis-le. Réponds dans la langue de la personne et tutoie-la.`;
+// ---------- espace Code ----------
+let unsaved = 0, rootReady = null;
+ipcMain.handle('code', async (_e, action, ...args) => {
+  if (action === 'pick') { const r = await files.pick(win); settings.codeRoot = r?.root || ''; writeJson('settings.json', settings); return r; }
+  if (action === 'unsaved') { unsaved = +args[0] || 0; return null; }
+  await rootReady;
+  return files.handle(action, ...args);
+});
+function mayLeave() {
+  if (!unsaved || !win || win.isDestroyed()) return true;
+  win.show();
+  const stay = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Annuler', 'Quitter sans enregistrer'], defaultId: 0, cancelId: 0, message: unsaved > 1 ? `${unsaved} fichiers ne sont pas enregistrés.` : 'Un fichier n’est pas enregistré.', detail: 'Tes changements seront perdus si tu quittes maintenant.' }) === 0;
+  if (!stay) unsaved = 0;
+  return !stay;
+}
+
+ipcMain.on('warm', (_e, model) => { if (model === 'auto') model = baseName(); if (!models.online(model)) models.warm(model); });
+// Le texte complet accompagne la fin : les derniers morceaux envoyés au fil de l'eau peuvent arriver après elle.
+ipcMain.handle('chat', async (_e, q) => { const got = { text: '' }; return { ...(await answer(q, got)), text: got.text }; });
+// ---------- choix automatique du modèle ----------
+// Ce qui est privé (fichiers, applis connectées, projets, images) reste sur la machine dès qu'un modèle y est installé.
+let lastBase = ''; const baseName = () => lastBase || settings.base || LOCAL, MINE = /\b(?:tu te souviens|souviens toi|rappelle toi|(?:sur|de) moi|je m appelle comment|comment je m appelle|qui je suis|mot de passe|carte bancaire|iban)\b/;
+async function localBase() { const l = (await models.local()).map((m) => m.name); return lastBase = [settings.base, LOCAL].find((n) => l.includes(n)) || l[0] || ''; }
+async function route({ words, before, code, pictured, secret, spoken }) { // les modèles à essayer, dans l'ordre ; celui de la machine en dernier recours
+  const base = await localBase(), end = base ? [base] : []; if (!models.hasKey() || (base && (secret || MINE.test(web.flat(words))))) return end; if (pictured && base && (await models.sees(base)).ok !== false) return end;
+  const k = pictured ? 'image' : strong.kind(words, { code, before, spoken }); if (k === 'simple' && base) return end; return [...strong.line(k, await models.usable()).slice(0, 3).map(strong.full), ...end];
+}
+async function answer(q, got) {
+  const { model, messages, spoken, typed, code, chat, project, priv } = q; if (model !== 'auto') return reply(q, got);
+  const said = typed || spoken || messages.at(-1).content, pictured = !!messages.at(-1).images?.length, own = !code && !pictured && (!!pc.need(said, chat, !!project) || connect.pick(said, chat).on.length > 0 || await pc.wants(said)), secret = own || !!project || !!priv || messages.some((m) => m.images?.length);
+  const list = await route({ words: said, before: messages.filter((m) => m.role === 'user').at(-2)?.content, code, pictured, secret, spoken: !!spoken }); if (!list.length) return { ok: false, error: models.hasKey() ? 'Tous les modèles gratuits se reposent. Réessaie dans une minute.' : 'Installe un modèle ou ajoute une clé dans la fenêtre Modèles.' };
+  let r, relay = ''; for (const m of list) { r = await reply({ ...q, model: m, auto: true }, got); if (r.ok || got.text) return { ...r, used: r.used || m, ...(relay && { relay }) }; relay ||= `${strong.LIST.find((x) => strong.full(x.id) === m)?.name || m} : ${r.error}`; } return r;
+}
+async function reply({ id, model, messages, spoken, typed, code, chat, project, auto }, got) {
+  memory.pause();
+  const ctrl = new AbortController();
+  requests.set(id, ctrl);
+  const send = (type, data) => { if (type === 'text') got.text += data; if (!win.isDestroyed()) win.webContents.send('chat', { id, type, data }); };
+  const online = models.online(model);
+  // Un modèle en ligne reçoit ce qu'il sait de la personne, mais jamais d'extraits d'autres discussions.
+  const mem = code ? { facts: '', before: '', after: '' } : memory.context(typed || messages.at(-1).content, chat, !online);
+  if (auto && online) mem.facts = ''; // en automatique, ses souvenirs ne partent pas en ligne
+  if (project && !code) mem.facts = [mem.facts, String(project).slice(0, 80000)].filter(Boolean).join('\n\n');
+  const asked = typed ? [...messages.slice(0, -1), { role: 'user', content: typed }] : messages; // sans les consignes ni les souvenirs ajoutés
+  if (mem.before || mem.after) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: mem.before + messages.at(-1).content + mem.after }];
+  const pictured = !!messages.at(-1).images?.length, seeing = messages.some((m) => m.images?.length) ? await models.sees(model) : null;
+  if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, error: seeing.text }; }
+  if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
+  messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
+  const direct = async (rules) => {
+    const cut = await models.quick({ model, messages, asked, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE, web: rules, onText: (t) => send('text', t) });
+    return { ok: true, cut: !!cut };
+  };
+  try {
+    const words0 = typed || spoken || messages.at(-1).content, disk = !code && !pictured ? pc.need(words0, chat, !!project) : '';
+    if (disk === 'oui') { // les fichiers de la machine, dans les dossiers choisis
+      if (online && !(await pc.consent('fichiers'))) { send('text', 'D’accord, je ne touche pas à tes fichiers. Avec un modèle installé sur ton PC, rien ne sort de ta machine.'); return { ok: true }; }
+      send('tool', '@tes fichiers'); const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: pc.RULES, box: pc.toolbox(chat, !online, ctrl.signal), short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
+    }
+    if (!disk && !code && !pictured && await pc.wants(words0)) { // une action sur la machine, dite avec d'autres mots
+      send('tool', '@ton PC'); const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: pc.ACTS, box: pc.doer(), short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, ...r };
+    }
+    if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mon PC, puis de redemander. N'invente aucun fichier.]` }];
+    else if (!code && !pictured) { // la demande parle d'une appli connectée : le modèle peut aller y lire
+      const p = connect.pick(typed || spoken || messages.at(-1).content, chat);
+      if (p.on.length) {
+        send('tool', `@${p.on[0].name}`); const box = await connect.toolbox(p.on, !online); if (!box.tools.length) return { ok: false, error: box.errors[0] || `${p.on[0].name} ne répond pas.` };
+        connect.used(chat, p.on.map((c) => c.id)); if (box.errors.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Ces applis ne répondent pas, dis-le : ${box.errors.join(' ')}]` }];
+        const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: connect.RULES(p.on), box, short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
+      }
+      if (p.missing.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu n'as pas accès à ${p.missing.slice(0, 2).map((c) => c.name).join(' ni à ')}. Si on te demande d'y regarder, dis en une phrase de le connecter dans Réglages > Plugins. N'invente jamais ce qu'il contient.]` }];
+    }
+    // Une question qui demande des informations à jour : on cherche d'abord, on répond ensuite
+    let found = null; const said0 = typed || spoken || messages.at(-1).content, want = !code && !pictured && settings.web !== false ? web.need(said0, !!spoken) : '';
+    if (want) {
+      let q = ''; try { q = await models.query({ model: (auto && online && status.state === 'ready' && lastBase) || model, messages: asked, sure: want === 'sure', signal: ctrl.signal }); } catch (e) { if (ctrl.signal.aborted) throw e; console.error('requête', e.message); } if (!q && want === 'sure') q = said0.slice(0, 120);
+      if (q) { send('tool', 'web_search'); try { found = await web.look(q, { signal: ctrl.signal, room: online ? 16000 : 9000, onRead: () => send('tool', 'web_read') }); } catch (e) { if (ctrl.signal.aborted) throw e; console.error('recherche', q, e.message); }
+        const last = messages.at(-1); messages = [...messages.slice(0, -1), { ...last, content: found ? `Résultats de recherche pour « ${q} » :\n\n${found.text}\n\n---\nQuestion : ${last.content}` : `${last.content}\n\n[La recherche sur Internet ne répond pas. Réponds avec ce que tu sais, et dis clairement que ça peut avoir changé.]` }]; }
+    }
+    const rules = found && web.RULES + (spoken ? ' Ta réponse sera lue à voix haute : trois phrases au maximum, sans tableau.' : ''), sources = found?.sources;
+    if (online) return { ok: true, sources, ...(seeing?.by && pictured && { used: model }), ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, code: code && CODE, web: rules, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) };
+    return { ...(await direct(rules)), sources, ...(pictured && { priv: true }) };
+  } catch (e) {
+    if (ctrl.signal.aborted) return { ok: true, stopped: true };
+    if (!online && !(await up(OLLAMA + '/api/tags'))) setStatus('error', 'Ollama ne répond plus.');
+    return { ok: false, error: e.message === 'fetch failed' && online ? 'OpenRouter est injoignable.' : e.message };
+  } finally { requests.delete(id); if (!code) memory.later(); }
+}
+ipcMain.on('stop', (_e, id) => requests.get(id)?.abort());
+
+ipcMain.handle('models', async (_e, action, value) => {
+  const f = {
+    local: models.local, account: models.account, keys: () => models.keys(), removeKey: () => models.removeKey(value ? String(value) : undefined), stop: models.stopPull,
+    key: () => models.setKey(String(value)), remove: () => models.remove(String(value)),
+    sees: async () => { if (value !== 'auto') return models.sees(String(value)); const b = await localBase(), s = b ? await models.sees(b) : { ok: false, text: 'Aucun modèle sur ta machine ne voit les images.' }; return s.ok !== false ? s : (await strong.line('image', await models.usable())).length ? { ok: true, online: true } : s; },
+    pull: () => models.pull(String(value), (p) => { if (!win.isDestroyed()) win.webContents.send('pull', p); }),
+    catalog: () => models.catalog().catch(() => null),
+  }[action];
+  return f ? f() : null;
+});
+
+// ---------- réglages ----------
+function applyShortcut(accel) {
+  globalShortcut.unregisterAll();
+  if (!accel) return true;
+  try { return globalShortcut.register(accel, toggle); } catch { return false; }
+}
+function loadChats() { const all = readJson('chats.json', []); if (memory.load(all)) writeJson('chats.json', all); pics.start(all); return all; }
+ipcMain.handle('memory', (_e, action, value) => {
+  if (action === 'add') memory.add(String(value)); else if (action === 'remove') memory.remove(value); else if (action === 'clear') memory.clear();
+  return memory.list();
+});
+ipcMain.handle('init', () => (global.twiks?.confirm(), { settings, chats: loadChats(), status, voices, mac: MAC }));
+ipcMain.handle('saveChats', (_e, chats) => { writeJson('chats.json', chats); memory.setChats(chats); pics.saved(chats); });
+// ---------- raccourcis ----------
+ipcMain.handle('plugin', async (_e, action, v) => {
+  if (action === 'pick') { const r = await dialog.showOpenDialog(win, { title: 'Choisis une appli ou un fichier', properties: ['openFile'], ...(WIN && { defaultPath: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs') }) }); return r.canceled ? '' : r.filePaths[0]; }
+  if (action === 'open') { // seulement un raccourci déjà enregistré dans les réglages
+    const s = (settings.shortcuts || []).find((x) => x.id === v); if (!s) return 'Je ne trouve plus ce raccourci.';
+    if (s.kind === 'site') { let u; try { u = new URL(s.target); } catch { return 'Cette adresse n’est pas bonne.'; } if (!/^https?:$/.test(u.protocol)) return 'Cette adresse n’est pas bonne.'; await shell.openExternal(u.href); return ''; }
+    if (!path.isAbsolute(s.target) || !fs.existsSync(s.target)) return `Je ne trouve plus ${s.name}. Choisis-la de nouveau dans Réglages > Plugins.`; return (await shell.openPath(s.target)) ? `Je n’arrive pas à ouvrir ${s.name}.` : '';
+  }
+  return null;
+});
+ipcMain.handle('projects', (_e, action, v) => (action === 'load' ? readJson('projets.json', []) : action === 'save' && Array.isArray(v) ? (writeJson('projets.json', v), true) : action === 'pdf' ? require('./pdf.js')(v) : null));
+pc.init(() => win);
+ipcMain.handle('pc', (_e, action, v) => pc.handle(action, v));
+ipcMain.handle('connect', (_e, action, v) => connect.handle(action, v));
+ipcMain.handle('pics', (_e, action, v) => pics.handle(action, v));
+ipcMain.handle('saveSettings', (_e, next) => {
+  const prev = settings;
+  settings = { ...settings, ...next };
+  let warning = '';
+  if (settings.shortcut !== prev.shortcut && !applyShortcut(settings.shortcut)) {
+    warning = 'Ce raccourci est invalide ou déjà pris, l’ancien est gardé.';
+    settings.shortcut = prev.shortcut;
+    applyShortcut(prev.shortcut);
+  }
+  if (next.lang != null) voice?.postMessage({ type: 'main', lang: settings.lang });
+  if ((WIN || MAC) && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
+  if (settings.memory && !prev.memory) memory.skip();
+  if (!settings.memory) memory.pause();
+  if (settings.name !== prev.name) tidyPersona(prev.name);
+  win.setTitle(settings.name);
+  tray?.setToolTip(settings.name);
+  writeJson('settings.json', settings);
+  return { settings, warning };
+});
+ipcMain.handle('update', async (_e, action, value) => {
+  if (action === 'key') { await update.setKey(String(value)); return update.status(); }
+  if (action === 'check') return update.check();
+  if (action === 'restart') { if (!mayLeave()) return update.status(); await cleanup(); app.relaunch(); app.exit(0); }
+  return update.status();
+});
+ipcMain.handle('texture', (_e, name) => { if (!/^[a-z]{3,10}$/.test(name)) throw new Error('image inconnue'); return fs.promises.readFile(path.join(__dirname, 'astres', name + '.jpg')); });
+ipcMain.handle('places', async () => JSON.parse(await fs.promises.readFile(path.join(__dirname, 'astres', 'lieux.json'), 'utf8')));
+ipcMain.handle('objects', (_e, action, value) => { objects.init(file('objets')); return objects.handle(action, value); });
+images.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('images', s); }, () => unload());
+music.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('music', s); });
+ipcMain.handle('garage', (e, action, value) => { objects.init(file('objets')); return require('./garage.js').handle(action, value, (p) => { if (!e.sender.isDestroyed()) e.sender.send('garage', p); }); });
+ipcMain.handle('music', (_e, action, value) => music.handle(action, value));
+ipcMain.handle('images', (_e, action, value) => images.handle(action, value, win));
+ipcMain.handle('retry', () => start());
+ipcMain.handle('freeGpu', () => freeGpu());
+ipcMain.handle('openLog', (_e, which) => { const f = [which && which + '.log', 'jarvis.log', 'ollama.log'].find((n) => n && /^[a-z]+\.log$/.test(n) && fs.existsSync(file(n))); return f && shell.openPath(file(f)); });
+ipcMain.handle('openPersona', () => {
+  const p = soul(); if (!fs.existsSync(p)) fs.writeFileSync(p, nature());
+  const [exe, args] = WIN ? ['notepad.exe', [p]] : MAC ? ['/usr/bin/open', ['-t', p]] : ['xdg-open', [p]];
+  spawn(exe, args, { detached: true, stdio: 'ignore' }).unref();
+});
+
+async function cleanup() {
+  images.stop(); music.stop();
+  quitting = true;
+  globalShortcut.unregisterAll();
+  await freeGpu();
+  loader?.kill();
+  Object.values(children).forEach(kill);
+  cleaned = true;
+}
+
+// ---------- fenêtre ----------
+function toggle() {
+  if (win.isVisible() && win.isFocused()) return win.hide();
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+function createWindow() {
+  const icon = path.join(__dirname, WIN ? 'icon.ico' : 'icon.png');
+  if (MAC) app.dock?.setIcon(path.join(__dirname, 'icon-mac.png')); // le temps que l'appli tourne
+  win = new BrowserWindow({
+    width: 1200, height: 780, minWidth: 720, minHeight: 520, title: settings.name, icon,
+    backgroundColor: '#050608', titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#aeb6bf', height: 40 },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
+  });
+  win.on('page-title-updated', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.loadFile(path.join(__dirname, 'index.html'));
+  win.on('close', (e) => { if (!cleaned && !quitting && !mayLeave()) e.preventDefault(); });
+  win.on('closed', () => app.quit());
+
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon-petit.png')).resize({ width: 16, height: 16 }));
+  tray.setToolTip(settings.name);
+  tray.on('click', toggle);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Afficher', click: () => { win.show(); win.focus(); } },
+    { label: 'Libérer la carte graphique', click: freeGpu },
+    { type: 'separator' },
+    { label: 'Quitter', click: () => app.quit() },
+  ]));
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
+  app.whenReady().then(() => {
+    settings = { ...DEFAULTS, ...readJson('settings.json', {}) };
+    if (/^jarvis$/i.test(settings.name.trim()) && !settings.oryon) settings.name = 'Oryon'; // demandé une fois ; s'il remet Jarvis lui-même plus tard, on n'y touche plus
+    if (!settings.oryon) { settings.oryon = true; writeJson('settings.json', settings); }
+    if (settings.name === 'TWIKS AI') { settings.name = DEFAULTS.name; writeJson('settings.json', settings); } // ancien nom de l'appli
+    renameShortcuts();
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    const mic = (wc, perm) => (perm === 'media' || perm === 'clipboard-sanitized-write') && wc === win?.webContents; // le micro, et écrire dans le presse-papiers (pas le lire)
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(mic(wc, perm) && !(d?.mediaTypes || []).includes('video')));
+    session.defaultSession.setPermissionCheckHandler(mic);
+    // Sur Mac, copier et coller au clavier passent par le menu Édition.
+    Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    rootReady = files.setRoot(settings.codeRoot);
+    createWindow();
+    applyShortcut(settings.shortcut);
+    tidyPersona();
+    start();
+    setTimeout(installVoices, 3000); // laisse d'abord l'appli s'afficher
+    update.start((s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); });
+  });
+  app.on('activate', () => { if (win && !win.isDestroyed()) win.show(); });
+  app.on('before-quit', async (e) => {
+    if (cleaned) return;
+    e.preventDefault();
+    if (quitting || !mayLeave()) return;
+    await cleanup();
+    app.quit();
+  });
+}

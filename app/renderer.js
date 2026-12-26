@@ -1,0 +1,358 @@
+const $ = (id) => document.getElementById(id);
+let settings, chats, current = null, ready = false, busy = null;
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+let trash = []; const save = () => api.saveChats([...chats, ...trash]); // ce qui vient d'être supprimé reste récupérable quelques secondes
+
+function applySettings() {
+  $('appName').textContent = document.title = settings.name;
+  const a = settings.accent, n = parseInt(a.slice(1), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  document.documentElement.style.setProperty('--accent', a);
+  document.documentElement.style.setProperty('--on-accent', lum > 135 ? '#101215' : '#ffffff');
+  document.documentElement.style.setProperty('--warm', settings.warm);
+  orb.color(a, settings.warm);
+  $('clock').hidden = !settings.clock;
+  $('input').placeholder = 'ou écris ici';
+}
+// Horloge : une mise à jour par seconde, calée sur le changement de seconde.
+function tick() {
+  const d = new Date();
+  $('clock').firstChild.textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  $('clock').lastChild.textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  setTimeout(tick, 1000 - d.getMilliseconds());
+}
+const netModel = (id) => /^(?:openrouter|gemini|groq)\//.test(id), online = () => netModel(settings.model);
+const auto = () => settings.model === 'auto', canSend = () => ready || online() || (auto() && picker.keyed);
+// Sous une réponse : quel modèle a répondu, et ce qu'elle a coûté
+const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) ? [asked === 'auto' && 'Automatique', picker.label(r.used || asked), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
+const pics0 = () => { try { return pieces; } catch { return {}; } }; // pas encore chargé au tout premier affichage
+function refresh() {
+  $('send').ariaLabel = $('send').title = busy ? 'Arrêter' : 'Envoyer'; $('send').classList.toggle('stop', !!busy);
+  $('send').disabled = !busy && ((!canSend() && !plugins.order($('input').value.trim())) || (!$('input').value.trim() && !pics0().any) || pics0().busy);
+  $('where').textContent = auto() ? (picker.keyed ? 'choisit le meilleur modèle à chaque message' : 'sans clé en ligne, reste sur ta machine') : online() ? 'en ligne : tes messages partent sur ses serveurs' : 'sur ta machine';
+  globalThis.coder?.refresh();
+  $('send').hidden = !!busy && talk.on; // en vocal, « Arrêter » est déjà à gauche
+  $('talk').disabled = !canSend() && !talk.on;
+}
+let lastState = null;
+async function setStatus(s) {
+  if (!settings) return; // l'état est redonné par init
+  ready = s.state === 'ready';
+  $('bannerText').textContent = s.text; await picker.fill(); refresh();
+  $('banner').className = s.absent && picker.keyed ? 'ready' : s.state; lastState = s; globalThis.welcomeLook?.(s); // sans Ollama, les modèles en ligne suffisent
+}
+
+// Bouton copier : deux feuilles, puis une coche quand c'est fait
+function copier(text) {
+  const b = el('button', 'copy'), name = (t) => { b.ariaLabel = b.title = t; }; let back; b.type = 'button'; name('Copier');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.500" y="8.500" width="12" height="12" rx="2.500"/><path d="M15.500 5.500v-.5A1.500 1.500 0 0 0 14 3.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
+  b.onclick = async () => { await navigator.clipboard.writeText(text); b.classList.add('done'); name('Copié'); clearTimeout(back); back = setTimeout(() => { b.classList.remove('done'); name('Copier'); }, 1500); };
+  return b;
+}
+function markdown(text) {
+  const box = el('div', 'body');
+  box.innerHTML = DOMPurify.sanitize(marked.parse(text, { breaks: true }), { FORBID_TAGS: ['style', 'img', 'form', 'input'], FORBID_ATTR: ['style'] });
+  box.querySelectorAll('a').forEach((a) => { a.target = '_blank'; });
+  box.querySelectorAll('pre').forEach((pre) => {
+    pre.append(copier(pre.textContent)); const lang = pre.querySelector('code')?.className.match(/language-([\w+#-]+)/)?.[1]; pre.dataset.lang = lang || 'code';
+  });
+  return box;
+}
+function sourcesOf(list) { const b = el('div', 'srcs'); b.append(el('span', '', 'Sources')); for (const { t, u } of list) { let h; try { h = new URL(u); } catch { continue; } if (!/^https?:$/.test(h.protocol)) continue; const a = el('a', '', h.hostname.replace(/^www\./, '')); a.href = h.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = t; b.append(a); } return b; }
+function fillBot(node, m) {
+  node.replaceChildren();
+  if (m.note) node.append(el('div', 'note', m.note));
+  if (m.content) node.append(markdown(m.content));
+  if (m.sources?.length && m.content) node.append(sourcesOf(m.sources)); if (m.error) node.append(el('div', 'err', m.error));
+  if (m.meta) node.append(el('div', 'note meta', m.meta));
+  node.classList.toggle('wait', !m.content && !m.error);
+  if (m.content && !(busy && m === current?.messages.at(-1))) {
+    const box = el('div', 'mActs'), copy = copier(m.content), hear = el('button', 'hear'), name = (t) => { hear.ariaLabel = hear.title = t; }; name('Écouter');
+    hear.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path d="M16 9.300a4 4 0 0 1 0 5.400M18.700 6.800a7.500 7.500 0 0 1 0 10.400"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
+    hear.onclick = async () => { // un clic lit, un autre arrête
+      if (hear.classList.contains('on')) return talk.pause(); if (busy) return;
+      hear.classList.add('on'); name('Arrêter'); try { await talk.read(m.content); } finally { hear.classList.remove('on'); name('Écouter'); }
+    }; box.append(copy, hear); node.append(box);
+  }
+}
+function draw(m) {
+  if (m.role === 'user') { const n = el('div', 'user'); if (m.images?.length) { n.classList.add('has'); n.append(pieces.show(m.images)); } if (m.content) n.append(el('div', '', m.content)); return n; }
+  const n = el('div', 'bot'); fillBot(n, m); return n;
+}
+// ---------- liste des discussions ----------
+let menuFor = null;
+const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const lastAt = (c) => { for (let i = c.messages.length - 1; i >= 0; i--) if (c.messages[i].at) return c.messages[i].at; return 0; };
+const byDate = (list) => [...list].sort((a, b) => lastAt(b) - lastAt(a));
+const plain = (t) => t.replace(/```[^\n]*\n?[\s\S]*?(?:```|$)/g, ' (code) ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[ \t]*(?:#+|[-*+>]|\d+\.)[ \t]+/gm, '').replace(/[*_`|~]+/g, '').replace(/\s+/g, ' ').trim();
+// Titre parlant : le premier message qui dit vraiment quelque chose, sauf si tu l'as renommée
+function titleOf(c) {
+  const mine = c.messages.filter((m) => m.role === 'user'), first = mine[0]?.content || ''; if (c.named || (first && c.title !== first.slice(0, 60))) return c.title;
+  const good = mine.find((m) => (m.content.match(/\p{L}+/gu) || []).length >= 3 && m.content.replace(/\P{L}/gu, '').length >= 10)?.content || first, t = plain(good).slice(0, 60) || (mine.some((m) => m.images) ? 'Image' : c.title); return t.charAt(0).toUpperCase() + t.slice(1);
+}
+const SVG = { folder: '<path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', bubble: '<path d="M12 4c5 0 9 3.300 9 7.500S17 19 12 19c-1.100 0-2.200-.2-3.200-.5L4 20.500l1.300-3.700C3.900 15.400 3 13.500 3 11.500 3 7.300 7 4 12 4z"/>', image: '<rect x="3" y="4.500" width="18" height="15" rx="3"/><circle cx="8.500" cy="9.800" r="1.600"/><path d="m3.500 17 5-4.500 3.500 3 4-4.500 5 5"/>', pin: '<path d="M9 3.500h6l-.8 6 3.300 3.500v2h-11v-2l3.300-3.500zM12 15v6"/>', pen: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500"/>', bin: '<path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>' };
+const pict = (n, tag = 'span', label = '') => { const b = el(tag, 'pict ' + n); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SVG[n]}</svg>`; if (label) b.ariaLabel = b.title = label; return b; };
+const daysAgo = (at) => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+const groupOf = (c) => { const at = lastAt(c), d = daysAgo(at); return !at ? 'Plus ancien' : d <= 0 ? 'Aujourd’hui' : d === 1 ? 'Hier' : d < 7 ? '7 derniers jours' : d < 30 ? '30 derniers jours' : 'Plus ancien'; };
+function when(at) {
+  if (!at) return ''; const d = daysAgo(at), t = new Date(at);
+  return d <= 0 ? t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : d < 7 && d > 1 ? t.toLocaleDateString('fr-FR', { weekday: 'short' }) : d === 1 ? 'hier' : t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(t.getFullYear() !== new Date().getFullYear() && { year: '2-digit' }) });
+}
+// Recherche dans le titre et dans les messages, sans tenir compte des accents ni des majuscules
+function hit(c, q) {
+  if (fold(titleOf(c)).includes(q)) return { text: '' };
+  for (const m of c.messages) if (m.content && fold(m.content).includes(q)) return { text: plain(m.content) };
+  return null;
+}
+function excerpt(text, q) { // l'extrait autour du mot trouvé, surligné
+  const chars = [...text.normalize('NFC')], at = chars.map((x) => fold(x)[0] || ' ').join('').indexOf(q), box = document.createDocumentFragment();
+  if (at < 0) { box.append(chars.slice(0, 110).join('')); return box; }
+  const from = Math.max(0, at - 22), n = q.length; box.append((from ? '…' : '') + chars.slice(from, at).join(''), el('mark', '', chars.slice(at, at + n).join('')), chars.slice(at + n, at + n + 90).join('')); return box;
+}
+function drawList() {
+  const q = fold($('find').value.trim()), parts = [], sorted = byDate(chats);
+  if (q) {
+    const found = sorted.map((c) => [c, hit(c, q)]).filter(([, h]) => h);
+    parts.push(el('h2', '', found.length ? `${found.length} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat'), ...found.map(([c, h]) => chatRow(c, q, h.text)));
+  } else {
+    const pinned = sorted.filter((c) => c.pinned); if (pinned.length) parts.push(el('h2', '', 'Épinglées'), ...pinned.map((c) => chatRow(c)));
+    let g = ''; for (const c of sorted) { if (c.pinned) continue; const n = groupOf(c); if (n !== g) parts.push(el('h2', '', g = n)); parts.push(chatRow(c)); }
+    if (!chats.length) parts.push(el('p', 'none', 'Rien pour l’instant. Écris ou parle, ta discussion apparaîtra ici.'));
+  }
+  $('list').replaceChildren(...parts); $('dCount').textContent = chats.length || ''; $('dPick').hidden = chats.length < 2; bar();
+}
+$('find').oninput = drawList;
+$('find').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); if ($('find').value.trim()) $('list').querySelector('.t')?.click(); } else if (e.key === 'Escape' && $('find').value) { e.stopPropagation(); e.preventDefault(); $('find').value = ''; drawList(); } };
+// ---------- choisir, épingler, supprimer ----------
+let picked = null, undoT = 0;
+function bar() { // en bas du panneau : ce qui est coché, ou « Annuler » après une suppression
+  const n = picked?.size; $('dBar').hidden = !picked && !trash.length; $('dBar').className = picked ? 'pick' : ''; $('dPick').textContent = picked ? 'Terminé' : 'Sélectionner'; $('dPick').setAttribute('aria-pressed', !!picked);
+  if (picked) { $('dBarText').textContent = n ? `${n} choisie${n > 1 ? 's' : ''}` : 'Coche les discussions à supprimer'; $('dBarGo').textContent = 'Supprimer'; $('dBarGo').disabled = !n; } else if (trash.length) { $('dBarText').textContent = trash.length > 1 ? `${trash.length} discussions supprimées` : 'Discussion supprimée'; $('dBarGo').textContent = 'Annuler'; $('dBarGo').disabled = false; }
+}
+function empty() { clearTimeout(undoT); if (!trash.length) return; trash = []; save(); bar(); }
+function toss(list) {
+  list = list.filter((c) => !(busy && c === current)); if (!list.length) return; empty(); trash = list; chats = chats.filter((c) => !list.includes(c)); save();
+  if (list.includes(current)) { current = null; drawAll(); } else drawList(); undoT = setTimeout(empty, 8000);
+}
+$('dBarGo').onclick = () => { if (picked) { const l = [...picked]; picked = null; toss(l); drawList(); } else { clearTimeout(undoT); chats.push(...trash); trash = []; save(); drawList(); } };
+$('dPick').onclick = () => { picked = picked ? null : new Set(); drawList(); };
+function pin(c) { c.pinned = !c.pinned; save(); drawList(); }
+function chatRow(c, q = '', found = '') {
+  const row = el('div', 'chat' + (c === current ? ' on' : '') + (picked?.has(c) ? ' picked' : '')), t = el('button', 't'), name = el('b'), last = c.messages.findLast((m) => m.content), under = el('small'), title = titleOf(c), text = plain(last?.content.slice(0, 400) || '').slice(0, 110);
+  if (q) { name.append(excerpt(title, q)); under.append(found ? excerpt(found, q) : text); } else { name.textContent = title; under.textContent = text; } const proj = projects.name(c); if (proj) under.prepend(el('i', 'inProj', proj));
+  const kind = picked ? 'check' : c.pinned ? 'pin' : c.messages.some((m) => m.images) ? 'image' : 'bubble', body = el('span', 'txt'); body.append(name, el('time', '', when(lastAt(c))), under); t.append(pict(kind), body); t.title = title; if (c === current) t.setAttribute('aria-current', 'true'); if (picked) t.setAttribute('aria-pressed', picked.has(c));
+  t.onclick = () => { if (picked) { picked.has(c) ? picked.delete(c) : picked.add(c); return drawList(); } if (busy) return; if (c !== current) { current = c; drawAll(); } drawer(false); }; row.append(t);
+  if (!picked) {
+    const acts = el('span', 'do'), a = (n, label, f) => { const b = pict(n, 'button', label); b.onclick = f; acts.append(b); }; a('pin', c.pinned ? 'Désépingler' : 'Épingler', () => pin(c)); a('pen', 'Renommer', () => rename(c, row)); a('folder', 'Projet', () => projects.choose(c)); a('bin', 'Supprimer', () => toss([c])); row.append(acts);
+    row.oncontextmenu = (e) => { e.preventDefault(); openMenu(c, row, e.clientX, e.clientY); };
+  }
+  return row;
+}
+function openMenu(c, row, x, y) {
+  menuFor = { c, row };
+  $('mPin').textContent = c.pinned ? 'Désépingler' : 'Épingler';
+  const m = $('menu'); m.showPopover();
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+}
+function rename(c, row) {
+  const box = el('input', 'rename'); const was = titleOf(c); box.value = was; box.maxLength = 80; box.setAttribute('aria-label', 'Nouveau nom');
+  let over = false;
+  const end = (keep) => {
+    if (over) return; over = true;
+    const name = box.value.trim();
+    if (keep && name && name !== was) { c.title = name; c.named = true; save(); }
+    drawList();
+  };
+  box.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) end(true); else if (e.key === 'Escape') end(false); };
+  box.onblur = () => end(true);
+  row.replaceChildren(box); box.focus(); box.select();
+}
+// Le noyau s'efface derrière le texte, et reprend toute la place à l'oral ou quand rien n'est ouvert.
+function stageLight() { orb.dim(!current || $('stage').classList.contains('voice') ? 1 : 0.09); }
+function drawAll() {
+  drawList(); projects.sync(); stageLight(); document.body.classList.toggle('reading', !!current);
+  const box = $('messages');
+  $('stage').classList.toggle('talk', !!current);
+  if (!current) {
+    return box.replaceChildren();
+  }
+  box.replaceChildren(...current.messages.map(draw));
+  box.scrollTop = box.scrollHeight;
+}
+
+const TOOLS = { moteur: 'Préparation de la recherche web…', web_search: 'Recherche sur Internet…', web_read: 'Lecture des pages…', think: 'Réflexion…', calculator: 'Calcul…' };
+// ---------- plugins ----------
+plugins.use({ pc: true, settings: () => settings || {}, save: (o) => { settings = { ...settings, ...o }; return api.saveSettings(o); }, pick: () => api.plugin('pick'), launch: (s) => api.plugin('open', s.id) });
+// La réponse d'un raccourci entre dans la discussion, comme celle d'un modèle
+async function plugTalk(text, o, spoken) {
+  if (busy) return ''; if (!current || current.id === 'demo') { current = { id: crypto.randomUUID(), title: text.slice(0, 60), messages: [], ...projects.born() }; chats.unshift(current); }
+  const chat = current, reply = { role: 'assistant', content: '', note: `${o.name}…` }; chat.messages.push({ role: 'user', content: text, at: Date.now() }, reply); drawAll(); const r = await plugins.run(o);
+  if (r?.ask) { chat.messages.splice(-2); if (!chat.messages.length) { chats = chats.filter((c) => c !== chat); current = null; } if (!canSend()) return 'Le modèle n’est pas encore prêt.'; if (spoken) { const rd = talk.reader(); await sendMessage(r.ask, { spoken: true, onText: rd.push }); await rd.end(); return ''; } await sendMessage(r.ask); return ''; }
+  reply.content = String(r); reply.note = ''; reply.meta = `Raccourci ${o.name}`; if (current === chat) { const n = $('messages').lastElementChild; if (n) fillBot(n, reply); $('messages').scrollTop = $('messages').scrollHeight; } save(); return reply.content;
+}
+async function send() {
+  const text = $('input').value.trim();
+  const plug = text && !busy && !pieces.any && scene.order(text); if (plug?.plugin) { $('input').value = ''; grow(); talk.pause(); const say = await plugTalk(text, plug); if (say && settings.readAloud && !talk.on) talk.read(say); $('input').focus(); return; }
+  if (text && !busy && !pieces.any && scene.order(text)?.alone) {
+    const quiet = scene.order(text); if ((quiet.music || quiet.pc) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(say); } return; } // la musique ne ferme pas la discussion
+    // « fais apparaître la Terre » : on revient à l'écran d'accueil pour la voir
+    $('input').value = ''; grow(); current = null; drawAll(); const before = $('hint').textContent, { say } = await scene.run(text);
+    if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, 4000);
+    if (say && settings.readAloud && !talk.on) talk.read(say); return;
+  }
+  if ((!text && !pieces.any) || pieces.busy || !canSend() || busy) return;
+  talk.pause();
+  if (!settings.readAloud && !talk.on) return void await sendMessage(text);
+  const r = talk.reader();
+  await sendMessage(text, { onText: r.push });
+  if (await r.end()) talk.listen();
+}
+// Consignes ajoutées à la fin du message pour le modèle, sans les afficher.
+function notes({ now }, { spoken, heard, cut, shown }) {
+  const n = shown ? [shown] : [], l = now && tongue.name(now);
+  if (spoken) n.push(`Spoken message${heard ? `, detected language: ${tongue.name(heard)}` : ''}. Answer in a few short sentences meant to be read aloud, no markdown, no emoji. Sound like a kind, relaxed friend talking: warm, natural and humble, never curt, bossy, smug or condescending. The transcription may contain misheard words: use the context and similar-sounding words to work out what they most likely said, and answer that without commenting on it. Only if you really cannot tell, say you may have misheard and gently ask them to repeat.`);
+  if (l) n.push(`The user asked you to speak ${l}. Write your whole reply in ${l}, even if this message or earlier ones are in another language. This overrides any other language instruction. You can speak ${l}: never say you cannot, and do not translate your reply.`);
+  else if (spoken) n.push('Reply in that language unless asked otherwise.');
+  if (!now ? (heard || settings.lang) === 'fr' : now === 'fr') n.push('En français, quand tu t’adresses à la personne, tutoie-la, même si tu l’as vouvoyée avant.');
+  if (cut) n.push(`They interrupted you while you were saying: "${cut}". Answer what they just said.`);
+  return n.length ? `\n\n[${n.join(' ')}]` : '';
+}
+// Envoie un message et renvoie la réponse. « spoken » : dit au micro, dans la langue « heard ».
+let shooting = false;
+async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
+  if (!canSend() || busy || shooting) return '';
+  let blind = ''; if (!pieces.any && pc.screen(text)) { shooting = true; if (!spoken) $('input').value = ''; const h = $('hint'), was = h.textContent; h.textContent = 'Je regarde ton écran…'; try { blind = await pc.shoot(); } catch (e) { console.error(e); blind = 'la capture n’a pas marché.'; } finally { shooting = false; if (h.textContent === 'Je regarde ton écran…') h.textContent = was; } }
+  if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; chats.unshift(current); }
+  const images = pieces.take(), LOOK = 'Regarde cette image et dis-moi ce que tu vois.';
+  current.messages.push({ role: 'user', content: text, at: Date.now(), ...(images.length && { images }) });
+  const history = current.messages.filter((m) => m.content || m.images).map(({ role, content, images }) => ({ role, content: content || LOOK, ...(images && { images }) }));
+  const speech = tongue.plan(current, text, heard);
+  talk.speakIn(speech.now || heard, speech.once);
+  const o = !images.length && scene.order(text), shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
+  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, shown });
+  const reply = { role: 'assistant', content: '', note: 'Réflexion…' };
+  current.messages.push(reply);
+  if (!spoken) $('input').value = '';
+  grow(); drawAll();
+  const node = $('messages').lastElementChild, box = $('messages');
+  let queued = false;
+  const paint = () => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+      fillBot(node, reply); if (stick) box.scrollTop = box.scrollHeight;
+    });
+  };
+  const id = crypto.randomUUID();
+  busy = { id, on(m) {
+    if (m.type === 'text') onText?.(m.data);
+    if (m.type === 'tool') reply.note = m.data.startsWith('@') ? `Je regarde dans ${m.data.slice(1)}…` : TOOLS[m.data] || `Outil : ${m.data}`;
+    else { reply.note = ''; reply.content += m.data; if (!onText) orb.set({ mode: 'speak' }); }
+    paint();
+  } };
+  refresh(); orb.set({ mode: 'think' });
+  const asked = settings.model;
+  const r = await api.chat({ id, model: asked, messages: history, spoken: spoken ? text : '', typed: text || LOOK, chat: current.id, priv: current.messages.some((m) => m.priv), project: projects.context(current, history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' '), netModel(asked) ? 60000 : 12000) });
+  if (r.text?.length > reply.content.length) { onText?.(r.text.slice(reply.content.length)); reply.content = r.text; } // la fin peut arriver après le signal de fin
+  reply.note = r.stopped ? 'Réponse arrêtée.' : ''; if (r.sources?.length && reply.content) reply.sources = r.sources;
+  if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
+  else if (!reply.content && !r.stopped) reply.error = 'Réponse vide. Reformule ou réessaie.';
+  if (r.priv) reply.priv = true; if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
+  busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus();
+  return reply.content;
+}
+
+function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = i.scrollHeight + 1 + 'px'; refresh(); }
+
+$('mPin').onclick = () => { const { c } = menuFor; $('menu').hidePopover(); pin(c); };
+$('mRename').onclick = () => { $('menu').hidePopover(); rename(menuFor.c, menuFor.row); };
+$('mProject').onclick = () => { $('menu').hidePopover(); projects.choose(menuFor.c); };
+$('mDelete').onclick = () => { $('menu').hidePopover(); toss([menuFor.c]); };
+$('composer').onsubmit = (e) => { e.preventDefault(); busy ? api.stop(busy.id) : send(); };
+// Le modèle se charge dès que tu commences à écrire, pas après l'envoi.
+let warmed = 0;
+$('input').oninput = () => { grow(); if (ready && !online() && Date.now() - warmed > 600e3) { warmed = Date.now(); api.warm(settings.model); } };
+$('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+for (let i = 0; i < 10; i++) $('sVoice').add(new Option(`Voix ${i + 1} (${i < 5 ? 'aiguë' : 'grave'})`, i));
+$('try').onclick = () => talk.preview($('try'), 'Hello, this is my voice. How can I help you today?', +$('sVoice').value, '', 'en');
+$('tryFr').onclick = () => talk.preview($('tryFr'), `Salut, je suis ${settings.name}. Dis-moi comment je peux t'aider aujourd'hui.`, +$('sVoice').value, $('sVoiceFr').value, 'fr');
+// ---------- menu ----------
+function drawer(open) { if (open === document.body.classList.contains('drawer')) return; picked = null; if (open) { $('find').value = ''; drawList(); $('list').scrollTop = 0; } document.body.classList.toggle('drawer', open); $('goList').setAttribute('aria-expanded', open); }
+$('goList').onclick = (e) => { e.stopPropagation(); drawer(!document.body.classList.contains('drawer')); };
+$('dClose').onclick = () => drawer(false);
+$('goNew').onclick = () => $('new').click();
+$('goModels').onclick = () => picker.open();
+$('goProjects').onclick = () => { drawer(false); projects.show(); };
+$('composer').before(projects.tag);
+$('goSettings').onclick = () => $('openSettings').click();
+addEventListener('click', (e) => { const path = e.composedPath(); if (!path.includes(document.querySelector('aside')) && !path.includes($('menu'))) drawer(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest?.('.rename') && !document.querySelector('dialog[open]')) drawer(false); });
+// Le logo ramène au menu principal, d'où qu'on soit. Une réponse en cours continue et reste dans Discussions.
+$('home').onclick = async () => {
+  if (demo.on) return demo.stop(); drawer(false); projects.leave(); if (talk.on) talk.stop(); talk.pause(); if (atelier.open) atelier.show(false);
+  current = null; drawAll(); if (views.at !== 'chat') await views.go('chat'); if (city.at) city.leave(); if (orb.body || orb.vehicle || orb.place) await scene.go(''); $('input').focus();
+};
+$('new').onclick = () => { projects.leave(); drawer(false); if (!busy) { current = null; drawAll(); $('input').focus(); } };
+$('retry').onclick = () => api.retry();
+$('log').onclick = $('logs').onclick = () => api.openLog();
+$('openSettings').onclick = () => {
+  $('sName').value = settings.name; $('sAccent').value = settings.accent; $('sShortcut').value = settings.shortcut; $('sAuto').checked = settings.autostart; $('sVoice').value = settings.voice; $('sVoiceFr').value = settings.voiceFr; $('sLang').value = settings.lang; $('sRead').checked = settings.readAloud; $('sClock').checked = settings.clock; $('sWarm').value = settings.warm; $('sTitles').checked = settings.titles; $('sBarge').checked = settings.barge; $('sWeb').checked = settings.web !== false; talk.mics(); $('sWake').checked = settings.wake; $('sMemory').checked = settings.memory;
+  $('sMsg').textContent = $('voiceMsg').textContent = ''; $('settings').showModal();
+};
+if (EDITION.public) { $('uKey').closest('.row').hidden = true; $('sVoiceFr').querySelector('[value="tom-medium"]')?.remove(); }
+// Rubriques des réglages : clic, ou flèches du clavier
+const setTabs = [...document.querySelectorAll('#settings [role=tab]')];
+function setTab(t) { if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
+setTabs.forEach((b, i) => { b.onclick = () => setTab(b); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = setTabs[(i + d + setTabs.length) % setTabs.length]; setTab(n); n.focus(); }; });
+$('sCancel').onclick = () => $('settings').close();
+$('persona').onclick = () => api.openPersona();
+// ---------- mémoire ----------
+let clearing = null;
+function drawMemory(list) {
+  $('memClear').hidden = !list.length; $('memClear').textContent = 'Tout effacer'; clearTimeout(clearing); clearing = null;
+  $('memList').replaceChildren(...(list.length ? [...list].reverse().map((f) => {
+    const r = el('div'), b = el('button', '', 'Oublier'); b.type = 'button'; b.setAttribute('aria-label', `Oublier : ${f.text}`);
+    b.onclick = async () => drawMemory(await api.memory('remove', f.id)); r.append(el('span', '', f.text), b); return r;
+  }) : [el('p', '', 'Rien pour l’instant. Discute avec lui, ou dis-lui « souviens-toi que… ».')]));
+}
+$('memOpen').onclick = async () => { drawMemory(await api.memory('list')); $('memory').showModal(); };
+$('memClose').onclick = () => $('memory').close();
+$('memForm').onsubmit = async (e) => { e.preventDefault(); const t = $('memText').value.trim(); if (!t) return; $('memText').value = ''; drawMemory(await api.memory('add', t)); };
+$('memClear').onclick = async () => { if (clearing) return drawMemory(await api.memory('clear')); $('memClear').textContent = 'Clique encore pour tout effacer'; clearing = setTimeout(() => { clearing = null; $('memClear').textContent = 'Tout effacer'; }, 4000); };
+$('gpu').onclick = async () => { $('sMsg').textContent = (await api.freeGpu()) ? 'Carte graphique libérée. Le modèle se rechargera au prochain message.' : 'Ollama ne répond pas.'; };
+$('settingsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api.saveSettings({ name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
+  const newMic = r.settings.mic !== settings.mic; settings = r.settings; if (newMic) talk.remic(); applySettings(); drawAll(); talk.standby();
+  if (r.warning) { $('sShortcut').value = settings.shortcut; $('sMsg').textContent = r.warning; } else $('settings').close();
+};
+function showUpdate(u) {
+  $('updateNow').hidden = u.state !== 'ready'; $('tab-maj').classList.toggle('dot', u.state === 'ready');
+  $('uVersion').textContent = u.version; $('uText').textContent = u.text;
+  $('uKey').placeholder = u.hasKey ? 'Clé enregistrée, colle-en une autre pour la remplacer' : 'Clé GitHub (lecture seule)';
+  $('uCheck').disabled = !u.hasKey || u.state === 'checking';
+}
+function showVoices(v) {
+  $('voicesBox').hidden = !['loading', 'failed'].includes(v.state);
+  $('voicesText').textContent = v.state === 'failed' ? `Voix non installées : ${v.error}.` : `Installation des voix, ${v.percent ?? 0} %`;
+  $('voicesBar').hidden = v.state !== 'loading'; $('voicesBar').value = v.percent ?? 0; $('voicesRetry').hidden = v.state !== 'failed';
+}
+$('voicesRetry').onclick = () => { showVoices({ state: 'loading', percent: 0 }); api.installVoices(); };
+api.onVoices(showVoices);
+$('updateNow').onclick = () => { if (!busy) api.update('restart'); };
+$('uCheck').onclick = async () => showUpdate(await api.update('check'));
+$('uSave').onclick = async () => { const k = $('uKey').value; if (!k.trim()) return; $('uKey').value = ''; showUpdate(await api.update('key', k)); };
+$('uKey').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('uSave').click(); } };
+api.onUpdate(showUpdate);
+api.onChat((m) => { if (busy?.id === m.id) busy.on(m); });
+api.onStatus(setStatus);
+(async () => {
+  const s = await api.init();
+  settings = s.settings; chats = s.chats;
+  if (s.mac) { document.body.classList.add('mac'); $('autoText').textContent = 'Lancer à l’ouverture de session'; }
+  await projects.use({ load: () => api.projects('load'), save: (l) => api.projects('save', l), chats: () => chats, current: () => current, title: titleOf, at: lastAt, keep: () => save(), busy: () => !!busy, refresh: drawList, pdf: (b) => api.projects('pdf', new Uint8Array(b)), open: (c) => { current = c; drawAll(); }, fresh: () => { $('new').click(); } });
+  applySettings(); tick(); drawAll(); setStatus(s.status); showVoices(s.voices); showUpdate(await api.update()); $('input').focus();
+})();

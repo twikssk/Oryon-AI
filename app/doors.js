@@ -1,0 +1,59 @@
+// Portes sans nom : on les reconnaît à leur forme. Une portière est un panneau de tôle détaché, mince, sur le côté, avec son jumeau en face.
+// Repère : x vers l'avant, y vers la gauche, z vers le haut, en mètres environ. Le fichier d'origine n'est jamais modifié.
+const autoDoors = (() => {
+  const CELL = 0.012; // cache : les morceaux de chaque groupe, déjà trouvés par parts.js
+  function find(groups, paint, L, H, cache) {
+    const sheet = groups.filter((g) => g.mat === paint.mat), total = groups.reduce((n, g) => n + g.idx.length / 3, 0); if (total > 1.2e6) return [];
+    const parts = cache, tin = sheet.flatMap((g) => parts.get(g)), mid = (s, e) => (s.lo[e] + s.hi[e]) / 2;
+    const flank = (s) => { const len = s.hi[0] - s.lo[0], x = mid(s, 0); return s.lo[1] * s.hi[1] > 0 && len > L * 0.13 && len < L * 0.36 && s.hi[2] - s.lo[2] > H * 0.33 && s.hi[1] - s.lo[1] < L * 0.075 && x > -L * 0.33 && x < L * 0.24; };
+    const twin = (s, l) => l.some((t) => t !== s && t.lo[1] * s.lo[1] < 0 && [0, 2].every((e) => Math.abs(t.lo[e] - s.lo[e]) < L * 0.02 && Math.abs(t.hi[e] - s.hi[e]) < L * 0.02));
+    const side = tin.filter(flank), good = side.filter((s) => twin(s, side)).sort((a, b) => b.tris.length - a.tris.length), doors = [];
+    for (const s of good) { const y = Math.sign(s.lo[1]); if (!doors.some((d) => d.side === y && Math.min(d.x1, s.hi[0]) - Math.max(d.x0, s.lo[0]) > L * 0.05)) doors.push({ side: y, x0: s.lo[0], x1: s.hi[0], z0: s.lo[2], z1: s.hi[2], skin: s, id: `auto${doors.length}` }); }
+    if (!doors.length || doors.length > 4) return [];
+    // Silhouette vue de côté : la tôle, puis la vitre au-dessus. Chaque case retient jusqu'où va la surface vers l'extérieur.
+    const nx = Math.ceil(L / CELL) + 8, nz = Math.ceil(H / CELL) + 8, cell = (x, z) => { const i = Math.floor((x + L / 2) / CELL) + 4, k = Math.floor(z / CELL) + 4; return i < 0 || k < 0 || i >= nx || k >= nz ? -1 : k * nx + i; };
+    const stamp = (m, s) => { const D = s.g.data, I = s.g.idx; for (const k of s.tris) { const [a, b, c] = [I[k] * 14, I[k + 1] * 14, I[k + 2] * 14], n = Math.min(80, 1 + Math.ceil(Math.max(Math.hypot(D[a] - D[b], D[a + 2] - D[b + 2]), Math.hypot(D[a] - D[c], D[a + 2] - D[c + 2]), Math.hypot(D[b] - D[c], D[b + 2] - D[c + 2])) / CELL * 1.5)); for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) { const p = u / n, q = v / n, r = 1 - p - q, at = cell(D[a] * r + D[b] * p + D[c] * q, D[a + 2] * r + D[b + 2] * p + D[c + 2] * q); if (at >= 0) m[at] = Math.max(m[at], Math.abs(D[a + 1] * r + D[b + 1] * p + D[c + 1] * q)); } } };
+    const grow = (m, r) => { for (let t = 0; t < r; t++) { const o = m.slice(); for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) { const q = k * nx + i; if (!o[q]) m[q] = Math.max(o[q - 1], o[q + 1], o[q - nx], o[q + nx]); } } return m; };
+    const glass = groups.filter((g) => g.blend && g.wheel == null).flatMap((g) => parts.get(g)).filter((s) => s.lo[1] * s.hi[1] > 0);
+    for (const d of doors) {
+      const m = new Float32Array(nx * nz); stamp(m, d.skin); for (const s of tin) if (s !== d.skin && s.lo[1] * d.side > 0 && s.lo[0] > d.x0 - 0.05 && s.hi[0] < d.x1 + 0.05 && s.lo[2] > d.z0 - 0.05 && s.hi[2] < d.z1 + 0.05) stamp(m, s);
+      for (let i = 0; i < nx; i++) { let a = -1, b = -1; for (let k = 0; k < nz; k++) if (m[k * nx + i]) { if (a < 0) a = k; b = k; } let y = 0; for (let k = a; k <= b && a >= 0; k++) { const q = k * nx + i; if (m[q]) y = m[q]; else m[q] = y; } } // la poignée laisse un trou
+      const w = new Float32Array(nx * nz); d.top = d.z1; for (const s of glass) if (s.lo[1] * d.side > 0 && mid(s, 0) > d.x0 && mid(s, 0) < d.x1 && s.lo[0] > d.x0 - L * 0.05 && s.hi[0] < d.x1 + L * 0.03 && s.hi[2] > d.z1 && s.hi[2] - s.lo[2] > H * 0.1) { stamp(w, s); d.top = Math.max(d.top, s.hi[2]); }
+      grow(w, 3); for (let q = 0; q < m.length; q++) m[q] ||= w[q]; d.tight = m; d.wide = grow(m.slice(), 3); d.core = m.slice(); for (let t = 0; t < 4; t++) { const o = d.core.slice(); for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) { const q = k * nx + i; if (!o[q - 1] || !o[q + 1] || !o[q - nx] || !o[q + nx]) d.core[q] = 0; } }
+      d.out = Math.max(Math.abs(d.skin.lo[1]), Math.abs(d.skin.hi[1]));
+    }
+    // À quelle porte va un triangle : dans la silhouette, et à moins d'une épaisseur de portière de la surface
+    const DEEP = L * 0.034, holds = (d, x, y, z, m) => { const q = cell(x, z), out = q < 0 ? 0 : m[q]; return out > 0 && y * d.side > out - DEEP; };
+    const pick = (D, I, k) => { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, x = (D[a] + D[b] + D[c]) / 3, y = (D[a + 1] + D[b + 1] + D[c + 1]) / 3, z = (D[a + 2] + D[b + 2] + D[c + 2]) / 3; for (const d of doors) if (y * d.side > 0 && holds(d, x, y, z, d.tight) && [a, b, c].every((v) => holds(d, D[v], D[v + 1], D[v + 2], d.wide))) return d; return null; };
+    // L'intérieur (garniture, poignée, haut-parleur…) : un morceau suit la porte s'il est au cœur de sa silhouette et pas trop loin de la tôle.
+    // Montants, joints et seuils bordent l'ouverture : ils restent sur la caisse. Les sièges sont trop au centre.
+    const THICK = L * 0.062, near = (d, y) => y * d.side > d.out - THICK;
+    function lining(g, s, take, rest) {
+      const D = g.data, I = g.idx, one = s.lo[1] * s.hi[1] > 0, d0 = one && doors.find((d) => d.side === Math.sign(s.lo[1]) && s.lo[0] > d.x0 - 0.02 && s.hi[0] < d.x1 + 0.02 && s.lo[2] > d.z0 - 0.02 && s.hi[2] < d.top + 0.04);
+      if (d0 && Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])) > d0.out - THICK) { let all = 0, inn = 0; for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, w = Math.abs((D[b] - D[a]) * (D[c + 2] - D[a + 2]) - (D[c] - D[a]) * (D[b + 2] - D[a + 2])) + 1e-7, q = cell((D[a] + D[b] + D[c]) / 3, (D[a + 2] + D[b + 2] + D[c + 2]) / 3); all += w; if (q >= 0 && d0.core[q]) inn += w; } if (inn > all * 0.5) { for (const k of s.tris) take.get(d0).push(k); return; } if (s.hi[2] - s.lo[2] > H * 0.25) { rest.push(...s.tris); return; } }
+      if (s.hi[0] - s.lo[0] < L * 0.1) { // un petit morceau ne se coupe pas en deux : il suit une porte en entier, ou reste sur la caisse
+        const mx = (s.lo[0] + s.hi[0]) / 2, d = one && doors.find((q) => q.side === Math.sign(s.lo[1]) && mx > q.x0 && mx < q.x1), y = Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])); let n = 0; if (d) for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, q = cell((D[a] + D[b] + D[c]) / 3, (D[a + 2] + D[b + 2] + D[c + 2]) / 3); if (q >= 0 && d.core[q] && (near(d, (D[a + 1] + D[b + 1] + D[c + 1]) / 3) || pick(D, I, k) === d)) n++; }
+        (d && n > s.tris.length * 0.6 && s.lo[0] > d.x0 - 0.03 && s.hi[0] < d.x1 + 0.03 && y > d.out * 0.6 ? take.get(d) : rest).push(...s.tris); return;
+      }
+      for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, x = (D[a] + D[b] + D[c]) / 3, y = (D[a + 1] + D[b + 1] + D[c + 1]) / 3, z = (D[a + 2] + D[b + 2] + D[c + 2]) / 3, q = cell(x, z); let to = null; for (const d of doors) if (y * d.side > 0 && q >= 0 && d.core[q] && [a, b, c].every((v) => { const p = cell(D[v], D[v + 2]); return p >= 0 && d.wide[p] && near(d, D[v + 1]); })) to = d; to ||= /interior|seat|siege|leather|cuir|cockpit|dash/i.test(g.name) ? null : pick(D, I, k); (to ? take.get(to) : rest).push(k); }
+    }
+    const front = (s) => doors.filter((d) => d.side === Math.sign(s.lo[1])).sort((a, b) => b.x1 - a.x1)[0], reach = Math.max(...doors.map((d) => Math.max(Math.abs(d.skin.lo[1]), Math.abs(d.skin.hi[1]))));
+    const made = [];
+    for (const g of [...groups]) {
+      if (g.wheel != null) continue; const take = new Map(doors.map((d) => [d, []])), rest = [], loose = []; for (const s of parts.get(g)) {
+        const one = s.lo[1] * s.hi[1] > 0, y = Math.max(Math.abs(s.lo[1]), Math.abs(s.hi[1])); let whole = null;
+        if (one) { const f = front(s); if (f && y > reach + L * 0.008 && mid(s, 0) > f.x0 && mid(s, 0) < f.x1 + 0.05 && s.lo[2] > f.z0 + (f.z1 - f.z0) * 0.6 && s.hi[2] < f.top + 0.05 && s.hi[0] - s.lo[0] < L * 0.09) whole = f; // rétroviseur
+          for (const d of doors) if (!whole && d.side === Math.sign(s.lo[1]) && (s === d.skin || (s.lo[0] > d.x0 - 0.03 && s.hi[0] < d.x1 + 0.03 && s.lo[2] > d.z0 - 0.03 && s.hi[2] < d.top + 0.05 && s.tris.every((k) => holds(d, g.data[g.idx[k] * 14], g.data[g.idx[k] * 14 + 1], g.data[g.idx[k] * 14 + 2], d.wide))))) whole = d; }
+        if (whole) { for (const k of s.tris) take.get(whole).push(k); continue; } if (sheet.includes(g)) { for (const k of s.tris) rest.push(k); continue; } // le reste de la carrosserie ne bouge pas
+        loose.push(s);
+      }
+      if (loose.length) { const free = new Set(loose.flatMap((s) => s.tris)); for (const s of carParts.islands(g, false)) { const t = s.tris.filter((k) => free.has(k)); if (t.length) lining(g, t.length === s.tris.length ? s : { ...s, tris: t }, take, rest); } }
+      const cut = (l) => { const o = new Uint32Array(l.length * 3); l.forEach((k, i) => { o[i * 3] = g.idx[k]; o[i * 3 + 1] = g.idx[k + 1]; o[i * 3 + 2] = g.idx[k + 2]; }); return o; };
+      const slim = (I) => { const map = new Map(), v = []; const idx = I.map((i) => { let n = map.get(i); if (n == null) { map.set(i, n = v.length); v.push(i); } return n; }), data = new Float32Array(v.length * 14); v.forEach((i, n) => data.set(g.data.subarray(i * 14, i * 14 + 14), n * 14)); return { idx, data }; };
+      let moved = false; for (const [d, l] of take) if (l.length) { moved = true; made.push({ ...g, ...slim(cut(l)), door: d.id }); } if (moved) Object.assign(g, slim(cut(rest)));
+    }
+    groups.push(...made);
+    return doors.map((d) => ({ ids: [d.id], side: d.side, x: d.x1, y: d.side * Math.max(Math.abs(d.skin.lo[1]), Math.abs(d.skin.hi[1])) }));
+  }
+  return (...a) => { try { return find(...a); } catch (e) { console.error('portes', e); return []; } };
+})();

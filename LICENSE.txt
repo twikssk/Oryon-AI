@@ -1,0 +1,22 @@
+Oryon AI
+Copyright (c) 2026 twikssk. Tous droits réservés.
+
+Tu peux télécharger, installer et utiliser Oryon AI gratuitement, pour un usage
+personnel et non commercial, sur autant d'ordinateurs que tu veux.
+
+Sans accord écrit, tu ne peux pas :
+- copier, modifier ou réutiliser le code d'Oryon AI dans un autre projet ;
+- redistribuer ou vendre Oryon AI, modifié ou non ;
+- le présenter comme le tien.
+Pour le partager, donne le lien du dépôt d'origine.
+
+Exceptions
+- Les fichiers app/voice.js et app/download.js, qui font marcher la voix, sont
+  sous licence GNU GPL version 3 (voir GPL-3.0.txt) : tu peux les réutiliser selon
+  cette licence. Ils tournent dans un programme séparé du reste de l'appli.
+- Les composants d'autres auteurs gardent leur propre licence (voir CREDITS.md).
+  Rien ici ne réduit les droits qu'elles te donnent.
+
+Oryon AI est fourni tel quel, sans garantie. Les réponses d'une IA peuvent être
+fausses : vérifie ce qui est important. Dans la limite de la loi, l'auteur n'est
+pas responsable des dommages liés à son utilisation.

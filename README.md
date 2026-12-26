@@ -1,0 +1,37 @@
+# Oryon AI
+
+Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à la voix. Gratuit.
+
+### [⬇ Télécharger pour Windows](https://github.com/twikssk/oryon-ai/releases/latest)
+
+## Ce qu'il sait faire
+- **Discuter**, à l'écrit ou à la voix : dis « OK Oryon ».
+- **Répondre avec le bon modèle** : sur ton PC pour le privé, en ligne pour le difficile.
+- **Agir sur ton PC** : ouvrir une appli, déplacer une fenêtre, régler le volume.
+- **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
+- **Chercher sur Internet**, lire tes images et tes PDF, créer des images, t'aider à coder.
+
+## Installer
+1. Télécharge `Oryon-AI-Windows.zip`, puis clic droit > **Extraire tout**.
+2. Mets le dossier où tu veux, par exemple dans Documents, et ouvre **Oryon AI.exe**.
+3. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'appli n'est pas signée. Vérifie que le fichier vient bien d'ici, puis clique sur **Informations complémentaires** > **Exécuter quand même**.
+4. Oryon te propose deux façons de démarrer :
+   - **En ligne** : une clé gratuite [OpenRouter](https://openrouter.ai/keys) ou [Groq](https://console.groq.com/keys).
+   - **Sur ton PC** : [Ollama](https://ollama.com/download), puis environ 7 Go de modèle.
+
+Il faut Windows 10 ou 11 en 64 bits, et environ 2 Go de place, sans compter les modèles.
+
+## Tes données
+- Tes discussions, tes réglages et ce qu'il retient restent sur ton ordinateur. Il n'y a ni compte, ni serveur Oryon, ni statistiques.
+- Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
+- Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
+- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, applis connectées) contactent leur service quand tu t'en sers.
+- L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
+
+Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.
+
+## Un problème ?
+Ouvre une [issue](https://github.com/twikssk/oryon-ai/issues) avec ce que tu as fait et une capture. **Ne montre jamais une clé.**
+
+## Licence
+Utilisation gratuite et personnelle. Le code n'est pas libre : voir [LICENSE.txt](LICENSE.txt). Merci aux auteurs cités dans [CREDITS.md](CREDITS.md).
