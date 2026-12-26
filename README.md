@@ -12,7 +12,7 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Chercher sur Internet**, lire tes images et tes PDF, créer des images, t'aider à coder.
 
 ## Installer
-1. Télécharge le fichier `Oryon-AI-Public.zip`, puis clic droit > **Extraire tout**.
+1. Télécharge le fichier `Oryon-AI.zip`, puis clic droit > **Extraire tout**.
 2. Mets le dossier où tu veux, par exemple dans Documents, et ouvre **Oryon AI.exe**.
 3. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'appli n'est pas signée. Vérifie que le fichier vient bien d'ici, puis clique sur **Informations complémentaires** > **Exécuter quand même**.
 4. Oryon te propose deux façons de démarrer :
