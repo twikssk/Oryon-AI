@@ -10,6 +10,10 @@ on:
         description: Marquer le message comme un essai
         type: boolean
         default: true
+      message:
+        description: Numéro d'un message déjà posté, pour le corriger
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -26,3 +30,4 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           AVANT: ${{ github.event.before }}
           ESSAI: ${{ inputs.essai && 'oui' || 'non' }}
+          MESSAGE: ${{ inputs.message }}

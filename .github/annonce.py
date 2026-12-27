@@ -32,26 +32,51 @@ def main():
         fields.append({'name': '✨ Et aussi', 'value': '\n'.join('• ' + x for x in small)[:1000]})
     fields.append({'name': '⬇️ Pour l’avoir', 'value': f'**Déjà installé ?** Réglages > Mises à jour > Vérifier maintenant, puis redémarre.\n**Pas encore ?** [Télécharge Oryon gratuitement]({SITE}/releases/latest)'})
     short = re.sub(r'\.0$', '', new)
-    embed = {'title': ('Essai : ' if test else '') + f'Oryon {short} est là !', 'url': f'{SITE}/releases/latest', 'color': 0x4DB8FF, 'fields': fields}
-    if big:
-        embed['description'] = 'Voilà ce qui arrive dans cette version.'
-    # la bannière, au-dessus du texte
-    pic, files, top = Path(__file__).with_name('banniere.png'), [], []
-    if pic.exists():
-        top = [{'color': 0x4DB8FF, 'image': {'url': 'attachment://banniere.png'}}]; files.append(pic.read_bytes())
-    body = json.dumps({'username': 'Oryon', 'allowed_mentions': {'parse': []}, 'embeds': top + [embed]}, ensure_ascii=False).encode()
+    title, intro = ('Essai : ' if test else '') + f'Oryon {short} est là !', 'Voilà ce qui arrive dans cette version.' if big else ''
+    pic = Path(__file__).with_name('banniere.png')
+    pic = pic.read_bytes() if pic.exists() else None
+    far = f'https://raw.githubusercontent.com/twikssk/oryon-ai/{os.environ.get("GITHUB_SHA", "main")}/.github/banniere.png'
+
+    def block(image):  # un seul bloc, bannière collée en haut
+        text = lambda t: {'type': 10, 'content': t}
+        inside = [{'type': 12, 'items': [{'media': {'url': image}, 'description': f'Oryon {short}'}]}] if image else []
+        inside.append(text(f'## {title}' + (f'\n{intro}' if intro else '')))
+        if fields[:-1]:
+            inside.append(text('\n\n'.join(f'**{f["name"]}**\n{f["value"]}' for f in fields[:-1])[:3300]))
+        inside += [{'type': 14}, text(f'**{fields[-1]["name"]}**\nRéglages > Mises à jour > Vérifier maintenant, puis redémarre.'),
+                   {'type': 1, 'components': [{'type': 2, 'style': 5, 'label': 'Télécharger Oryon', 'url': f'{SITE}/releases/latest'}]}]
+        return {'flags': 32768, 'components': [{'type': 17, 'accent_color': 0x4DB8FF, 'components': inside}]}
+
+    plain = {'embeds': [{'title': title, 'url': f'{SITE}/releases/latest', 'color': 0x4DB8FF, 'description': intro, 'fields': fields, **({'image': {'url': 'attachment://banniere.png'}} if pic else {})}]}
+    # le plus beau d'abord ; si Discord refuse la mise en page (400, rien n'est posté), la suivante
+    tries = [(block('attachment://banniere.png' if pic else None), pic), (block(far), None), (plain, pic)]
+    edit = os.environ.get('MESSAGE', '')
+    edit = edit if re.fullmatch(r'\d{15,22}', edit) else ''
+    for n, (body, file) in enumerate(tries, 1):
+        try:
+            mid = send(hook, body, file, edit)
+        except urllib.error.HTTPError as e:
+            why = e.read(600).decode('utf8', 'replace')
+            print(f'Mise en page {n} refusée ({e.code}) : {why[:400]}')
+            if e.code == 400 and n < len(tries):
+                continue
+            print(f'::error::Discord a refusé l’annonce ({e.code}). Le webhook existe-t-il encore ?'); return 1
+        except urllib.error.URLError:
+            print('::error::Discord ne répond pas.'); return 1
+        print(f'Annonce {"corrigée" if edit else "envoyée"} : Oryon {new}, mise en page {n}, message {mid}.'); return 0
+
+def send(hook, body, file, edit):
+    body = {**body, 'allowed_mentions': {'parse': []}, **({} if edit else {'username': 'Oryon'})}
+    if file:
+        body['attachments'] = [{'id': 0, 'filename': 'banniere.png'}]
     edge = uuid.uuid4().hex.encode()
-    data = b'--' + edge + b'\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n' + body + b'\r\n'
-    for f in files:
-        data += b'--' + edge + b'\r\nContent-Disposition: form-data; name="files[0]"; filename="banniere.png"\r\nContent-Type: image/png\r\n\r\n' + f + b'\r\n'
+    data = b'--' + edge + b'\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n' + json.dumps(body, ensure_ascii=False).encode() + b'\r\n'
+    if file:
+        data += b'--' + edge + b'\r\nContent-Disposition: form-data; name="files[0]"; filename="banniere.png"\r\nContent-Type: image/png\r\n\r\n' + file + b'\r\n'
     data += b'--' + edge + b'--\r\n'
-    req = urllib.request.Request(hook, data, {'Content-Type': 'multipart/form-data; boundary=' + edge.decode(), 'User-Agent': 'OryonAnnonce (https://github.com/twikssk/oryon-ai, 1.0)'})
-    try:
-        urllib.request.urlopen(req, timeout=20).close()
-    except urllib.error.HTTPError as e:
-        print(f'::error::Discord a refusé l’annonce ({e.code}). Le webhook existe-t-il encore ?'); return 1
-    except urllib.error.URLError:
-        print('::error::Discord ne répond pas.'); return 1
-    print(f'Annonce envoyée : Oryon {new}.'); return 0
+    url = hook + (f'/messages/{edit}' if edit else '') + '?with_components=true' + ('' if edit else '&wait=true')
+    req = urllib.request.Request(url, data, {'Content-Type': 'multipart/form-data; boundary=' + edge.decode(), 'User-Agent': 'OryonAnnonce (https://github.com/twikssk/oryon-ai, 1.0)'}, method='PATCH' if edit else 'POST')
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read() or b'{}').get('id', '?')
 
 sys.exit(main())
