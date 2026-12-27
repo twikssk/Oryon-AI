@@ -11,6 +11,10 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Lancer plusieurs applis d'un coup** : « quand je dis programme 1, lance Discord et Steam ».
 - **Commander Discord à la voix** : couper ton micro, couper le son, raccrocher.
 - **Monter un serveur Discord** : décris-le, il prépare les salons, les rôles et le règlement, puis ton bot crée tout et annonce les nouveautés.
+- **Apparaître par-dessus tout** : Alt + O, une mini-sphère arrive dans un coin, répond et s'en va, même sur un jeu en fenêtré.
+- **T'aider dans toutes tes applis** : sélectionne un texte, Ctrl + Maj + O, et il le corrige, le traduit, le résume ou y répond.
+- **Se servir de ton navigateur** : « lance une vidéo de Squeezie », « clique sur le premier lien », « mets un like », « descends dans la page ». Il te demande avant de cliquer sur un bouton qui engage (acheter, envoyer, supprimer).
+- **Laisser ta carte graphique à tes jeux** : quand un jeu tourne, il passe sur le processeur tout seul.
 - **Lancer tes jeux** Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League ».
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
 - **Coder avec toi** : il crée le fichier et l'écrit en direct sous tes yeux, il code à partir d'une image, il prépare des projets prêts à lancer (un bot Discord, par exemple), et tes sessions se gardent toutes seules. Un bouton « Tester » lance le code Python ou JavaScript à l'abri.
@@ -26,18 +30,20 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 1. Télécharge le fichier `Oryon-AI.zip`, puis clic droit > **Extraire tout**.
 2. Mets le dossier où tu veux, par exemple dans Documents, et ouvre **Oryon AI.exe**.
 3. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'appli n'est pas signée. Vérifie que le fichier vient bien d'ici, puis clique sur **Informations complémentaires** > **Exécuter quand même**.
-4. Oryon te propose deux façons de démarrer :
-   - **En ligne** : une clé gratuite [OpenRouter](https://openrouter.ai/keys) ou [Groq](https://console.groq.com/keys).
-   - **Sur ton PC** : [Ollama](https://ollama.com/download), puis environ 7 Go de modèle.
+4. Clique sur **Tout installer**. Oryon télécharge [Ollama](https://ollama.com) et un modèle adapté à ta carte graphique (4 à 8 Go en tout), sans rien te demander d'autre. Tu peux déjà jouer avec lui pendant ce temps.
 
-Il faut Windows 10 ou 11 en 64 bits, et environ 2 Go de place, sans compter les modèles.
+Tu préfères ne rien télécharger ? Ajoute une clé gratuite [OpenRouter](https://openrouter.ai/keys) ou [Groq](https://console.groq.com/keys) : tes messages partent alors chez ce service.
+
+Il faut Windows 10 ou 11 en 64 bits, et environ 15 Go de place pour tout installer.
 
 ## Tes données
 - Tes discussions, tes réglages et ce qu'il retient restent sur ton ordinateur. Il n'y a ni compte, ni serveur Oryon, ni statistiques.
 - Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
 - Avec « OK Oryon » activé, le micro reste ouvert, mais l'écoute se fait sur ton PC et ce qui n'est pas pour lui est oublié aussitôt. Tu peux le couper dans Réglages > Voix.
+- Oryon ne lit la page ouverte dans ton navigateur que quand tu lui demandes d'agir dessus ou de t'en parler. Avec un modèle en ligne, il te demande ton accord avant de lui envoyer son contenu.
 - Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
 - Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, graphiques et cours de bourse, recherche d'images et de personnes, bot Discord, applis connectées) contactent leur service quand tu t'en sers.
+- Si tu actives les réponses du bot Discord, les questions où on le mentionne arrivent sur ton PC et passent par ton modèle. Les autres messages ne sont pas lus.
 - L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
 
 Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.

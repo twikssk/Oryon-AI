@@ -62,26 +62,29 @@ function clock(messages) {
 const today = () => `Nous sommes le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'full' })}.`;
 // Une phrase mal entendue par le micro : quelle commande de l'appli voulait-elle dire ? '' si aucune
 async function command({ model, text, screen, signal }) {
+  if (!online(model)) await eco.look();
   const body = [{ role: 'user', content: `Une appli à commande vocale a entendu, sans doute mal : « ${text} »\nÀ l’écran : ${screen || 'rien'}.\n\nCommandes possibles, à compléter avec un nom :\nouvre les graphiques | ferme les graphiques | montre-moi le bitcoin (ou l’or, l’ethereum, solana, le nasdaq…) en 5 minutes | mets un TP et un SL sur l’or | montre-moi Saturne (planète) | montre-moi le système solaire | montre-moi Tokyo (ville, pays, monument) | montre-moi une Ferrari (voiture) | ouvre le garage | mets la voiture en bleu | mets les jantes en or | mets les étriers en rouge | mets un néon violet | ouvre les portes | ferme les portes | ouvre le capot | enlève l’aileron | teinte les vitres | rabaisse la voiture | zoome | dézoome | reviens au globe | mets la musique en pause | musique suivante | monte le son | baisse le son | affiche les paroles | enlève la discussion | lance la démo | ouvre YouTube | ouvre Discord\n\nSi la phrase SONNE comme une de ces commandes, écris la commande corrigée, seule. Si la personne discute, pose une question, parle d’autre chose, ou si tu hésites, écris seulement NON.` }], stop = AbortSignal.any([signal, AbortSignal.timeout(7000)].filter(Boolean)); let t = '';
   if (online(model)) { const r = await post(model, { max: 200, fast: true }, { messages: body }, stop); t = (await r.json()).choices?.[0]?.message?.content || ''; }
-  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 30, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
+  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: eco.KEEP, ...(NOTHINK.has(model) ? {} : { think: false }), options: { ...eco.opts(), num_ctx: size(model), num_predict: 30, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
   t = t.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n').filter(Boolean)[0] || ''; t = t.replace(/["«»`*]/g, '').replace(/[.!]+$/, '').trim(); return /^non\b/i.test(t) || t.length < 4 || t.length > 90 ? '' : t;
 }
 // Un texte long en une fois (le plan 3D d'un objet, en JSON)
 async function draft({ model, prompt, signal }) {
+  if (!online(model)) await eco.look();
   const messages = [{ role: 'user', content: prompt }], stop = AbortSignal.any([signal, AbortSignal.timeout(240000)].filter(Boolean));
   if (online(model)) { const r = await post(model, { max: 6000 }, { messages }, stop); return (await r.json()).choices?.[0]?.message?.content || ''; }
-  const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages, stream: false, format: 'json', keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 5000, temperature: 0.2 } }) }); if (!r.ok) throw new Error('modèle ' + r.status); return (await r.json()).message?.content || '';
+  const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages, stream: false, format: 'json', keep_alive: eco.KEEP, ...(NOTHINK.has(model) ? {} : { think: false }), options: { ...eco.opts(), num_ctx: size(model), num_predict: 5000, temperature: 0.2 } }) }); if (!r.ok) throw new Error('modèle ' + r.status); return (await r.json()).message?.content || '';
 }
 // Une ligne courte et rapide : la requête à chercher sur Internet, ou rien si ce n'est pas utile.
 async function query({ model, messages, sure, signal }) {
+  if (!online(model)) await eco.look();
   const talk = messages.slice(-5).map((m) => `${m.role === 'user' ? 'Personne' : 'Assistant'} : ${String(m.content).slice(0, 500)}`).join('\n'), ask = `${talk}\n\n${today()} ${sure ? 'Écris la meilleure requête de recherche Internet pour répondre au dernier message de la personne.' : 'Pour bien répondre au dernier message, faut-il des informations récentes ou précises qu’on trouve sur Internet (prix, produit, entreprise, personne connue, actualité, horaires, règles, chiffres, lieu, sortie) ? Si oui, écris la requête de recherche. Si c’est une discussion, un avis personnel, un calcul, une explication générale que tu connais bien, ou une question sur la personne elle-même, écris seulement NON.'} Requête : 3 à 8 mots-clés, avec le nom exact du produit ou du sujet, et « France » si le prix ou la règle dépend du pays. Aucune information personnelle. Réponds par une seule ligne, sans guillemets.`, body = [{ role: 'user', content: ask }], stop = AbortSignal.any([signal, AbortSignal.timeout(20000)].filter(Boolean)); let t = '';
   if (online(model)) { const r = await post(model, { max: 600, fast: true }, { messages: body }, stop); t = (await r.json()).choices?.[0]?.message?.content || ''; }
-  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 40, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
+  else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: eco.KEEP, ...(NOTHINK.has(model) ? {} : { think: false }), options: { ...eco.opts(), num_ctx: size(model), num_predict: 40, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
   t = t.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n').filter(Boolean).pop() || ''; t = t.replace(/^(?:requ[êe]te(?: de recherche)?|recherche)\s*:\s*/i, '').replace(/["«»`*]/g, '').trim(); return /^non\b/i.test(t) || t.length < 3 ? '' : t.slice(0, 140);
 }
 async function chat({ model, messages, name, memory, asked, code, coding, web, fast, signal, onText }) {
-  const system = code || `Tu es ${name}, un assistant personnel. Réponds dans la langue de la personne qui te parle, simplement et en peu de mots. ${TU} ${TON} ${web ? web + ' ' + today() : coding ? CODER : `${BREF} ${clock(asked || messages)}`}${memory ? '\n\n' + memory : ''}`;
+  const system = code || `Tu es ${name}, un assistant personnel. Réponds dans la langue de la personne qui te parle, simplement et en peu de mots. ${TU} ${TON} ${web ? web + ' ' + today() : coding ? CODER + (coding.tips || '') : `${BREF} ${clock(asked || messages)}`}${memory ? '\n\n' + memory : ''}`;
   const id = idOf(model), pictured = messages.some((m) => m.images), res = await post(model, { pictured, code: !!code || !!coding, fast, max: code || coding ? 16000 : 8000 }, { stream: true, messages: [{ role: 'system', content: system }, ...messages.map(({ images, ...m }) => (images ? { ...m, content: [{ type: 'text', text: m.content }, ...images.map((b) => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b } }))] } : m))] }, signal);
   const dec = new TextDecoder(); let buf = '', cost = null, cut = false, used = '';
   for await (const part of res.body) {
@@ -102,38 +105,43 @@ async function chat({ model, messages, name, memory, asked, code, coding, web, f
 // ---------- avec les applis connectées ----------
 // Le modèle demande un outil, on l'appelle, on lui rend le résultat, et ainsi de suite jusqu'à sa réponse.
 const lines = async (res, f) => { const dec = new TextDecoder(); let buf = ''; for await (const part of res.body) { buf += dec.decode(part, { stream: true }); const l = buf.split('\n'); buf = l.pop(); l.forEach((x) => x.trim() && f(x)); } if (buf.trim()) f(buf); };
+const IDLE = /\b(?:je vais (?:v[ée]rifier|regarder|chercher|voir|consulter|lire|jeter|faire [çc]a)|je (?:v[ée]rifie|regarde|cherche|consulte)\b|laisse[- ]moi|un instant|je m['’]en occupe|(?:pas|aucun) (?:d['’])?acc[èe]s|je ne peux pas (?:voir|acc[ée]der|lire|consulter|ouvrir))/i;
 async function withTools({ model, messages, asked, name, persona, memory, rules, box, short, signal, onText, onTool }) {
+  if (!online(model)) await eco.look();
   const net = online(model), id = idOf(model);
   const system = `${net ? `Tu es ${name}, un assistant personnel. ${TU}` : `${persona}\n\n${TU}\n\nTu t'appelles ${name}.`} ${TON} ${BREF} Nous sommes le ${new Date().toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}, fuseau ${Intl.DateTimeFormat().resolvedOptions().timeZone}. ${rules}${memory ? '\n\n' + memory : ''}`;
-  const talk = [{ role: 'system', content: system }, ...messages.slice(-12).map(({ role, content }) => ({ role, content }))]; let cost = null, cut = false, wrote = false;
+  const talk = [{ role: 'system', content: system }, ...messages.slice(-12).map(({ role, content }) => ({ role, content }))]; let cost = null, cut = false, wrote = false, pushed = false;
   for (let turn = 0; turn < 7; turn++) {
     const last = turn === 6, calls = []; let text = '', gap = wrote; cut = false; const add = (t) => { if (!t) return; if (gap) { onText('\n\n'); gap = false; } text += t; wrote = true; onText(t); }; if (last) talk.push({ role: 'user', content: '[Réponds maintenant avec ce que tu as trouvé.]' });
     if (net) {
       let res; try { res = await post(model, { max: 6000, fast: short }, { stream: true, messages: talk, tools: box.tools, ...(last && { tool_choice: 'none' }) }, signal); } catch (e) { if (/tool/i.test(e.detail || '') && [400, 404].includes(e.status)) throw new Error('ce modèle ne sait pas utiliser tes applis. Choisis-en un autre sous la barre de texte.'); throw e; }
       await lines(res, (l) => { if (!l.startsWith('data: ') || l.startsWith('data: [DONE]')) return; let d; try { d = JSON.parse(l.slice(6)); } catch { return; } if (d.error) throw new Error(strong.trouble(+d.error.code || 500, JSON.stringify(d.error), id)?.text || d.error.message || 'Erreur du modèle'); const m = d.choices?.[0]?.delta; add(m?.content); for (const c of m?.tool_calls || []) { let at = c.index ?? 0; if (c.id && calls[at]?.id && calls[at].id !== c.id) { const old = calls.findIndex((x) => x?.id === c.id); at = old < 0 ? calls.length : old; } const k = calls[at] ||= { id: '', name: '', args: '' }; if (c.id) k.id = c.id; if (c.extra_content) k.extra = c.extra_content;  if (c.function?.name) k.name = c.function.name; k.args += c.function?.arguments || ''; } if (d.choices?.[0]?.finish_reason === 'length') cut = true; if (d.usage?.cost != null) cost = (cost || 0) + d.usage.cost; });
     } else {
-      const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: talk, ...(!last && { tools: box.tools }), stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: short ? 700 : 3000, temperature: 0.3 } }) });
+      const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: talk, ...(!last && { tools: box.tools }), stream: true, keep_alive: eco.KEEP, ...(NOTHINK.has(model) ? {} : { think: false }), options: { ...eco.opts(), num_ctx: size(model), num_predict: short ? 700 : 3000, temperature: 0.3 } }) });
       let res = await ask(), why = res.ok ? '' : await res.text(); if (res.status === 400 && !/tool/i.test(why) && !NOTHINK.has(model)) { NOTHINK.add(model); res = await ask(); why = res.ok ? '' : await res.text(); }
       if (!res.ok) throw new Error(/tool/i.test(why) ? 'ce modèle ne sait pas utiliser tes applis. Prends qwen3.5:9b dans Modèles.' : `Ollama a répondu ${res.status}`);
       await lines(res, (l) => { const d = JSON.parse(l); if (d.error) throw new Error(d.error); add(d.message?.content); for (const c of d.message?.tool_calls || []) calls.push({ name: c.function?.name || '', args: c.function?.arguments || {} }); if (d.done_reason === 'length') cut = true; });
     }
-    const list = calls.filter(Boolean).slice(0, 6); if (!list.length || last) return { cost, cut };
+    const list = calls.filter(Boolean).slice(0, 6);
+    // « Je vais vérifier » sans rien vérifier, ou « je n'ai pas accès » alors qu'il a les outils : on le relance une fois
+    if (!list.length && !last && !pushed && box.tools.length && text.length < 420 && IDLE.test(text)) { pushed = true; talk.push({ role: 'assistant', content: text }, { role: 'user', content: '[Tu n’as appelé aucun outil, alors que tu y as accès. Appelle maintenant l’outil qu’il faut, puis donne directement la réponse, sans t’excuser.]' }); continue; }
+    if (!list.length || last) return { cost, cut };
     list.forEach((c, i) => { c.id ||= `appel_${turn}_${i}`; }); talk.push({ role: 'assistant', content: text, tool_calls: list.map((c) => (net ? { id: c.id, type: 'function', ...(c.extra && { extra_content: c.extra }), function: { name: c.name, arguments: c.args || '{}' } } : { function: { name: c.name, arguments: c.args } })) });
     for (const c of list) { if (signal.aborted) throw new Error('arrêt'); onTool(box.label(c.name)); let args = c.args, out; try { if (typeof args === 'string') args = JSON.parse(args || '{}'); } catch { args = null; } out = args ? await box.call(c.name, args) : 'Erreur : paramètres illisibles.'; talk.push(net ? { role: 'tool', tool_call_id: c.id, content: out } : { role: 'tool', tool_name: c.name, content: out }); }
   }
 }
 
 // ---------- sur la machine ----------
-const size = require('./taille');
+const size = require('./taille'), eco = require('./economie');
 const NOTHINK = new Set(); // modèles qui refusent l'option « think »
-function warm(model) {
-  return fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '30m', options: { num_ctx: size(model) } }) }).then((r) => r.text()).catch(() => {});
+async function warm(model) {
+  await eco.look(); eco.after(); return fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: eco.KEEP, options: { ...eco.opts(), num_ctx: size(model) } }) }).then((r) => r.text()).catch(() => {});
 }
 // Réponse directe et immédiate, pour la conversation vocale : pas d'outils, pas de réflexion longue.
 async function quick({ model, messages, asked, name, persona, signal, short, code, web, think, coding, info = {}, onThink, onText }) {
-  const system = code || `${persona}${/tuto[iy]|vouvo/i.test(persona) ? '' : '\n\n' + TU}\n\nTu t'appelles ${name}. ${TON} ${web ? web + ' ' + today() : coding ? CODER : `${BREF} ${clock(asked || messages)}`}`.trim(), big = size(model) > 20000, t0 = Date.now();
-  let deep = !!think && !NOTHINK.has(model);
-  const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages.slice(-20)], stream: true, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: deep }), options: { num_ctx: size(model), num_predict: short ? 500 : deep ? (big ? 24000 : 11000) : code || coding ? (big ? 14000 : 9000) : 4096, temperature: deep ? 0.6 : code || coding ? 0.2 : web ? 0.25 : 0.7 } }) });
+  const system = code || `${persona}${/tuto[iy]|vouvo/i.test(persona) ? '' : '\n\n' + TU}\n\nTu t'appelles ${name}. ${TON} ${web ? web + ' ' + today() : coding ? CODER + (coding.tips || '') : `${BREF} ${clock(asked || messages)}`}`.trim(), big = size(model) > 20000, t0 = Date.now();
+  await eco.look(); eco.after(); let deep = !!think && !NOTHINK.has(model) && !eco.cpu; // sur le processeur, réfléchir longtemps prendrait des minutes
+  const ask = () => fetch(OLLAMA + '/api/chat', { method: 'POST', signal, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...messages.slice(-20)], stream: true, keep_alive: eco.KEEP, ...(NOTHINK.has(model) ? {} : { think: deep }), options: { ...eco.opts(), num_ctx: size(model), num_predict: short ? 500 : deep ? (big ? 24000 : 11000) : code || coding ? (big ? 14000 : 9000) : 4096, temperature: deep ? 0.6 : code || coding ? 0.2 : web ? 0.25 : 0.7 } }) });
   const go = async () => {
     let res = await ask(); if (res.status === 400 && !NOTHINK.has(model)) { NOTHINK.add(model); deep = false; res = await ask(); }
     if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
@@ -157,7 +165,7 @@ async function pull(name, onProgress) {
   try {
     const res = await fetch(OLLAMA + '/api/pull', { method: 'POST', body: JSON.stringify({ model: name }), signal: pulling.signal });
     if (!res.ok) throw new Error(res.status === 404 ? 'introuvable' : `erreur ${res.status}`);
-    const dec = new TextDecoder(), sizes = new Map(); let buf = '', ok = false, last = -1;
+    const dec = new TextDecoder(), sizes = new Map(); let buf = '', ok = false, last = -1, beat = 0;
     for await (const part of res.body) {
       buf += dec.decode(part, { stream: true });
       const lines = buf.split('\n'); buf = lines.pop();
@@ -169,7 +177,7 @@ async function pull(name, onProgress) {
         if (d.total) sizes.set(d.digest, [d.completed || 0, d.total]);
         const [c, t] = [...sizes.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
         const p = t ? Math.floor(c / t * 100) : 0;
-        if (p !== last) { last = p; onProgress({ name, percent: p }); }
+        if (p !== last || (t && Date.now() - beat > 700)) { last = p; beat = Date.now(); onProgress({ name, percent: p, done: c, total: t }); }
       }
     }
     if (!ok) throw new Error('téléchargement interrompu, relance-le pour reprendre');

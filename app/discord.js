@@ -15,12 +15,12 @@ const WHY = { 10003: 'ce salon n’existe plus', 10004: 'le bot n’est pas dans
 async function call(method, url, body, o = {}) {
   for (let n = 0; ; n++) {
     if (o.job?.stopped) throw Object.assign(new Error('arrêté'), { stopped: true }); let r;
-    try { r = await fetch(API + url, { method, signal: AbortSignal.timeout(20000), headers: { Authorization: 'Bot ' + (o.token || token()), 'User-Agent': 'DiscordBot (https://github.com/twikssk/oryon-ai, 1.0)', ...(body && { 'Content-Type': 'application/json' }), ...(o.why && { 'X-Audit-Log-Reason': encodeURIComponent('Oryon') }) }, body: body && JSON.stringify(body) }); }
+    try { r = await fetch(API + url, { method, signal: AbortSignal.timeout(20000), headers: { Authorization: 'Bot ' + (o.token || token()), 'User-Agent': 'DiscordBot (https://github.com/twikssk/oryon-ai, 1.0)', ...(body && !(body instanceof FormData) && { 'Content-Type': 'application/json' }), ...(o.why && { 'X-Audit-Log-Reason': encodeURIComponent('Oryon') }) }, body: body instanceof FormData ? body : body && JSON.stringify(body) }); }
     catch (e) { if (method === 'GET' && n < 2) { await wait(800); continue; } throw new Error(e.name === 'TimeoutError' ? 'Discord ne répond pas.' : 'Pas de connexion à Discord.'); } // une création ne se relance pas à l'aveugle : elle a peut-être réussi
     if (r.status === 429 && n < 8) { const j = await r.json().catch(() => ({})), s = Math.max(0.3, +j.retry_after || +r.headers.get('retry-after') || 1); if (s > 90) throw new Error(`Discord demande d’attendre ${Math.ceil(s / 60)} minutes. Relance après : ce qui est fait ne sera pas refait.`); await wait(s * 1000 + 150); continue; }
     if (r.status >= 500 && method === 'GET' && n < 3) { await wait(1000); continue; } if (r.status === 204) return null; const j = await r.json().catch(() => null);
     if (r.ok) { if (r.headers.get('x-ratelimit-remaining') === '0') await wait(Math.min(10, +r.headers.get('x-ratelimit-reset-after') || 0) * 1000); return j; }
-    if (r.status === 401) throw Object.assign(new Error('Discord refuse ce jeton. Refais « Réinitialiser le jeton » et colle le nouveau.'), { auth: true }); console.error('discord', method, url.replace(/\d{15,}/g, '#'), r.status, j?.code, JSON.stringify(j?.errors || '').slice(0, 300));
+    if (r.status === 401) throw Object.assign(new Error('Discord refuse ce jeton. Refais « Réinitialiser le jeton » et colle le nouveau.'), { auth: true }); console.error('discord', method, url.replace(/\/(interactions|webhooks)\/.*/, '/$1/…').replace(/\d{15,}/g, '#'), r.status, j?.code, JSON.stringify(j?.errors || '').slice(0, 300));
     throw Object.assign(new Error(WHY[j?.code] || `Discord a répondu « ${String(j?.message || r.status).slice(0, 90)} »`), { code: j?.code, status: r.status });
   }
 }
@@ -106,7 +106,8 @@ function rights(gid, self, roles, ch) { // ce que le bot peut faire dans un salo
   put(l.filter((x) => x.id === gid)); put(l.filter((x) => x.id !== gid && self.roles.includes(x.id))); put(l.filter((x) => x.id === self.user?.id || (x.type === 1 && x.id === me?.id))); return p;
 }
 const who = async (gid) => { me ||= await about(); const [self, roles] = await Promise.all([call('GET', `/guilds/${gid}/members/${me.id}`), call('GET', `/guilds/${gid}/roles`)]); return { self, roles }; };
-async function send(id, body) {
+async function send(id, body, file) {
+  if (file) { const f = new FormData(); f.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: file.name }] })); f.append('files[0]', new Blob([file.data], { type: 'image/jpeg' }), file.name); body = f; } // avec une image jointe
   if (!token()) throw new Error('Le bot n’est pas connecté.'); const go = () => call('POST', `/channels/${id}/messages`, body); try { return await go(); } catch (e) {
     if (![50001, 50013].includes(e.code)) throw e; me ||= await about(); // le salon est fermé au bot : il s'ouvre la porte s'il en a le droit, puis réessaie
     try { await call('PUT', `/channels/${id}/permissions/${me.id}`, { type: 1, allow: String(WALL | HIST), deny: '0' }, { why: true }); return await go(); } catch (e2) { console.error('discord réparation', e2.code, e2.message); }
@@ -124,4 +125,4 @@ async function rooms(id) {
   if (!/^\d{15,22}$/.test(id || '')) return { error: 'Choisis un serveur.' }; const [ch, { self, roles }] = await Promise.all([call('GET', `/guilds/${id}/channels`), who(id)]), cat = Object.fromEntries(ch.filter((c) => c.type === 4).map((c) => [c.id, c]));
   return { rooms: ch.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => (cat[a.parent_id]?.position ?? -1) - (cat[b.parent_id]?.position ?? -1) || a.position - b.position).map((c) => ({ id: c.id, name: c.name, ok: has(rights(id, self, roles, c), WALL) })), roles: roles.filter((r) => r.id !== id && !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name })) };
 }
-module.exports = { handle, sift, send, rooms, room, rights, token, gateway: () => call('GET', '/gateway/bot') };
+module.exports = { handle, sift, send, app: async () => (me ||= await about()).app, raw: (method, url, body, why) => call(method, url, body, { why }), say: (id, body) => call('POST', `/channels/${id}/messages`, body), typing: (id) => call('POST', `/channels/${id}/typing`), rooms, room, rights, token, gateway: () => call('GET', '/gateway/bot') };

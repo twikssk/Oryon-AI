@@ -332,7 +332,7 @@ globalThis.coder = (() => {
     busy = { id, on(m) { if (m.type === 'step') { reply.note = m.data; paint(); } if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
     redraw();
     orb.set({ mode: 'think' }); // la sphère s'active pendant qu'il écrit
-    const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true });
+    const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true, said: text });
     busy = null; if (r.text?.length > reply.content.length) reply.content = r.text; reply.note = ''; orb.set({ mode: 'idle' });
     reply.lang = reply.content.match(/^```(\w+)/m)?.[1];
     if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;

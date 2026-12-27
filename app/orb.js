@@ -20,7 +20,7 @@ const orb = (() => {
     set(s) { if (s.mode) { mode = s.mode; document.body.dataset.mode = mode; if (mode === 'idle' || mode === 'think') level = 0; } if (s.level != null) level = s.level; },
     dim(v) { dimTo = v; },
     async planet() { return false; }, async car() { return false; }, doors() { return false; }, get vehicle() { return null; }, get body() { return ''; }, async show() { return false; }, marks() {}, drag() {}, fling() {}, zoom() {}, pick() { return null; }, at() { return null; }, get place() { return null; },
-    get mode() { return mode; },
+    get mode() { return mode; }, get level() { return level; },
   };
   if (!gl) { cv.classList.add('flat'); return api; } // pas de carte graphique : simple halo en CSS
 
@@ -610,7 +610,7 @@ void main(){
   requestAnimationFrame(function loop(now) {
     requestAnimationFrame(loop); if (lost || asleep || globalThis.bourse?.open) return;
     const quiet = !trip && mode === 'idle' && (job ? Math.abs(spot.r - job.r) < 1 : Math.abs(dim - dimTo) < 0.01) && !((sys || sysTo) && moving()) && !((ride.car || ride.next) && (ride.car !== ride.next || ride.show < 1 || ride.door !== ride.doorTo || ride.rest > 3 || ride.roll > 0.5)) && cur[4] < 0.02;
-    if (now - last < (cover.open ? 1000 : !quiet ? 15 : calm.matches ? 1000 : document.hasFocus() ? 31 : 80)) return;
+    if (now - last < (cover.open ? 1000 : !quiet ? 15 : calm.matches ? 1000 : document.hasFocus() ? 31 : globalThis.saving?.cpu ? 500 : 80)) return;
     draw(Math.min(0.08, (now - last) / 1000)); last = now;
   });
   return api;

@@ -17,15 +17,15 @@ function merge(files, text, wanted) {
 // say(messages) rend le texte du modèle. Renvoie { state, files, fixes, errors, first, tried }.
 async function heal({ files, question, exist = [], old = null }, { say, step, bulle, signal, max = 3 }) {
   const look = async (l) => { try { return await check(l, { exist, bulle }); } catch (e) { console.error('vérification', e); return { errors: [], tried: false, read: false }; } };
-  step('Je vérifie le code…'); let now = await look(files), best = { files, ...now }, fixes = 0; const first = now.errors.length; if (!now.read) return { state: 'non' };
+  step('Je vérifie le code…'); let now = await look(files), best = { files, ...now }, fixes = 0; const solved = [], first = now.errors.length; if (!now.read) return { state: 'non' };
   for (let n = 1; n <= max && best.errors.length; n++) {
     if (signal?.aborted) break; step(`${best.errors.length > 1 ? `${best.errors.length} erreurs trouvées` : 'Une erreur trouvée'}, je corrige (${n}/${max})…`);
     const wanted = new Set(best.errors.map((e) => e.file)), sent = best.files.filter((f) => wanted.has(f.name)); let t;
     try { t = await say([{ role: 'user', content: `Ma demande : ${question.slice(0, 3000)}\n\n${ASK(sent, best.errors, n)}` }]); } catch (e) { if (!signal?.aborted) console.error('correction', e.message); break; }
     const next = merge(best.files, t, wanted); if (!next) continue; step('Je revérifie…'); now = await look(next);
-    if (now.errors.length < best.errors.length || (now.errors.length === best.errors.length && now.errors.some((e, i) => e.msg !== best.errors[i].msg))) { best = { files: next, ...now }; fixes = n; }
+    if (now.errors.length < best.errors.length || (now.errors.length === best.errors.length && now.errors.some((e, i) => e.msg !== best.errors[i].msg))) { const left = new Set(now.errors.map((e) => e.msg)), text = (l, f) => l.find((x) => x.name === f)?.text || ''; for (const e of best.errors) if (!left.has(e.msg)) solved.push({ error: e, was: text(best.files, e.file), now: text(next, e.file) }); best = { files: next, ...now }; fixes = n; } // ce qu'il vient d'apprendre
   }
   const left = best.errors.length; let keep = false; if (left && old && files.length === 1 && !signal?.aborted) { step('Je compare avec ton fichier…'); const was = await look([{ name: files[0].name, text: old }]); keep = was.errors.length < left; } // ne jamais remplacer un fichier qui marche par un fichier cassé
-  return { ...(keep && { keep }), state: left ? 'ko' : 'ok', files: fixes ? best.files : null, fixes, first, tried: best.tried, errors: best.errors.slice(0, 5).map((e) => ({ file: e.file, line: e.line || 0, msg: e.msg })) };
+  return { ...(keep && { keep }), state: left ? 'ko' : 'ok', files: fixes ? best.files : null, fixes, first, solved, tried: best.tried, errors: best.errors.slice(0, 5).map((e) => ({ file: e.file, line: e.line || 0, msg: e.msg })) };
 }
 module.exports = { heal, merge };

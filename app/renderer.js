@@ -23,14 +23,14 @@ function tick() {
   setTimeout(tick, 1000 - d.getMilliseconds());
 }
 const netModel = (id) => /^(?:openrouter|gemini|groq)\//.test(id), online = () => netModel(settings.model);
-const auto = () => settings.model === 'auto', canSend = () => ready || online() || (auto() && picker.keyed);
+const auto = () => settings.model === 'auto', canSend = () => (ready && !globalThis.arrivee?.waiting) || online() || (auto() && picker.keyed);
 // Sous une réponse : quel modèle a répondu, et ce qu'elle a coûté
 const metaOf = (asked, r) => (asked === 'auto' || netModel(asked) || r.by ? [asked === 'auto' && 'Automatique', picker.label(r.used || r.by || asked), r.by && r.thought != null && (r.thought ? `a réfléchi ${r.thought < 90 ? `${r.thought} s` : `${Math.round(r.thought / 60)} min`}` : 'sans réflexion'), r.cost && `${r.cost.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`, r.relay && `(${r.relay.replace(/\.$/, '')})`].filter(Boolean).join(' · ') : '');
 const pics0 = () => { try { return pieces; } catch { return {}; } }; // pas encore chargé au tout premier affichage
 function refresh() {
   $('send').ariaLabel = $('send').title = busy ? 'Arrêter' : 'Envoyer'; $('send').classList.toggle('stop', !!busy);
-  $('send').disabled = !busy && ((!canSend() && !plugins.order($('input').value.trim())) || (!$('input').value.trim() && !pics0().any) || pics0().busy);
-  $('where').textContent = auto() ? (picker.keyed ? 'choisit le meilleur modèle à chaque message' : 'sans clé en ligne, reste sur ta machine') : online() ? 'en ligne : tes messages partent sur ses serveurs' : 'sur ta machine';
+  $('send').disabled = !busy && ((!canSend() && !globalThis.arrivee?.waiting && !plugins.order($('input').value.trim())) || (!$('input').value.trim() && !pics0().any) || pics0().busy);
+  $('where').textContent = auto() ? (picker.keyed ? 'choisit le meilleur modèle à chaque message' : 'sans clé en ligne, reste sur ta machine') : online() ? 'en ligne : tes messages partent sur ses serveurs' : saving.cpu ? (saving.game ? 'sur ton processeur, la carte graphique est à ton jeu' : 'sur ton processeur') : 'sur ta machine';
   globalThis.coder?.refresh();
   $('send').hidden = !!busy && talk.on; // en vocal, « Arrêter » est déjà à gauche
   $('talk').disabled = !canSend() && !talk.on;
@@ -70,6 +70,7 @@ function fillBot(node, m) {
   if (m.content) node.append(markdown(m.content));
   if (m.sources?.length && m.content) node.append(sourcesOf(m.sources)); if (m.error) node.append(el('div', 'err', m.error));
   if (m.blind) node.append(pieces.blind(() => againBlind(m)));
+  if (m.link && !busy) { const b = el('button', 'linkup', `Connecter ${m.link.name}`); b.type = 'button'; b.onclick = () => { $('openSettings').click(); setTab($('tab-plug')); connectors.show(m.link.id); }; node.append(b); }
   if (m.meta) node.append(el('div', 'note meta', m.meta));
   node.classList.toggle('wait', !m.content && !m.error && !m.blind);
   if (m.content && !(busy && m === current?.messages.at(-1))) {
@@ -217,6 +218,7 @@ async function send() {
     if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, quiet.multi ? 8000 : 4000);
     if (say && settings.readAloud && !talk.on) talk.read(trade.aloud(say)); return;
   }
+  if (text && !canSend() && globalThis.arrivee?.waiting) return arrivee.patience(); // une vraie question pendant l'installation
   if ((!text && !pieces.any) || pieces.busy || !canSend() || busy) return;
   talk.pause();
   if (!settings.readAloud && !talk.on) return void await sendMessage(text);
@@ -225,14 +227,14 @@ async function send() {
   if (await r.end()) talk.listen();
 }
 // Consignes ajoutées à la fin du message pour le modèle, sans les afficher.
-function notes({ now }, { spoken, heard, cut, shown }) {
-  const n = shown ? [shown] : [], l = now && tongue.name(now);
+function notes({ now }, { spoken, heard, cut, shown, formal }) {
+  const n = [], l = now && tongue.name(now);
   if (spoken) n.push(`Spoken message${heard ? `, detected language: ${tongue.name(heard)}` : ''}. Answer in a few short sentences meant to be read aloud, no markdown, no emoji. Sound like a kind, relaxed friend talking: warm, natural and humble, never curt, bossy, smug or condescending. The transcription may contain misheard words: use the context and similar-sounding words to work out what they most likely said, and answer that without commenting on it. Only if you really cannot tell, say you may have misheard and gently ask them to repeat.`);
   if (l) n.push(`The user asked you to speak ${l}. Write your whole reply in ${l}, even if this message or earlier ones are in another language. This overrides any other language instruction. You can speak ${l}: never say you cannot, and do not translate your reply.`);
   else if (spoken) n.push('Reply in that language unless asked otherwise.');
-  if (!now ? (heard || settings.lang) === 'fr' : now === 'fr') n.push('En français, quand tu t’adresses à la personne, tutoie-la, même si tu l’as vouvoyée avant.');
+  if (formal && (!now ? (heard || settings.lang) === 'fr' : now === 'fr')) n.push('En français, quand tu t’adresses à la personne, tutoie-la, même si tu l’as vouvoyée avant.');
   if (cut) n.push(`They interrupted you while you were saying: "${cut}". Answer what they just said.`);
-  return n.length ? `\n\n[${n.join(' ')}]` : '';
+  return (shown ? `\n\n[${shown}]` : '') + (n.length ? `\n\n[Notes for you only. Follow them silently, never mention or answer them: ${n.join(' ')}]` : ''); // sinon un petit modèle répond à la note au lieu de la question
 }
 // Envoie un message et renvoie la réponse. « spoken » : dit au micro, dans la langue « heard ».
 let shooting = false;
@@ -241,12 +243,12 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   let blind = ''; if (!pieces.any && pc.screen(text)) { shooting = true; if (!spoken) $('input').value = ''; const h = $('hint'), was = h.textContent; h.textContent = 'Je regarde ton écran…'; try { blind = await pc.shoot(); } catch (e) { console.error(e); blind = 'la capture n’a pas marché.'; } finally { shooting = false; if (h.textContent === 'Je regarde ton écran…') h.textContent = was; } }
   if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; if (globalThis.invoque) current.messages.push(...invoque.past(current.id)); chats.unshift(current); }
   const images = pieces.take(), LOOK = 'Regarde cette image et dis-moi ce que tu vois.';
-  current.messages.push({ role: 'user', content: text, at: Date.now(), ...(images.length && { images }) });
+  current.messages.push({ role: 'user', content: text, at: Date.now(), ...(spoken && { voice: true }), ...(images.length && { images }) });
   const own = current, history = current.messages.filter((m) => m.content || m.images).map(({ role, content, images }) => ({ role, content: content || LOOK, ...(images && { images }) }));
   const speech = tongue.plan(current, text, heard);
   talk.speakIn(speech.now || heard, speech.once);
   let o = !images.length && scene.order(text); if (o?.alone && (o.any?.about || (o.seek && o.ask))) o = null; /* déjà cherché, rien trouvé : le modèle répond */ const shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
-  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, shown: [shown, globalThis.invoque?.facts(own.id)].filter(Boolean).join(' ') });
+  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, formal: history.slice(-7, -1).some((m) => m.role === 'assistant' && /\b(?:vous|votre|vos)\b/i.test(m.content)), shown: [shown, globalThis.invoque?.facts(own.id)].filter(Boolean).join(' ') });
   const reply = { role: 'assistant', content: '', note: 'Réflexion…' };
   current.messages.push(reply);
   if (!spoken) $('input').value = '';
@@ -273,7 +275,7 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   const r = await api.chat({ id, model: asked, messages: history, spoken: spoken ? text : '', typed: text || LOOK, screen: agent.screen(), chart: bourse.open ? { syms: bourse.shown.syms, span: bourse.shown.key } : null, chat: current.id, priv: current.messages.some((m) => m.priv), project: projects.context(current, history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' '), netModel(asked) ? 60000 : 12000) });
   if (r.text?.length > reply.content.length) { onText?.(r.text.slice(reply.content.length)); reply.content = r.text; } // la fin peut arriver après le signal de fin
   reply.note = r.stopped ? 'Réponse arrêtée.' : ''; if (r.sources?.length && reply.content) reply.sources = r.sources;
-  if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
+  if (r.link) reply.link = r.link; if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
   else if (!reply.content && !r.stopped) reply.error = 'Réponse vide. Reformule ou réessaie.';
   if (r.priv) reply.priv = true; if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
   if (r.ok && !r.stopped && !r.cut && !images.length && reply.content.includes('```')) { // il a écrit un programme : on en fait un vrai fichier
@@ -298,7 +300,7 @@ $('mDelete').onclick = () => { $('menu').hidePopover(); toss([menuFor.c]); };
 $('composer').onsubmit = (e) => { e.preventDefault(); busy ? api.stop(busy.id) : send(); };
 // Le modèle se charge dès que tu commences à écrire, pas après l'envoi.
 let warmed = 0;
-$('input').oninput = () => { grow(); if (ready && !online() && Date.now() - warmed > 600e3) { warmed = Date.now(); api.warm(settings.model); } };
+$('input').oninput = () => { grow(); if (ready && !online() && Date.now() - warmed > 240e3) { warmed = Date.now(); api.warm(settings.model); } };
 $('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 for (let i = 0; i < 10; i++) $('sVoice').add(new Option(`Voix ${i + 1} (${i < 5 ? 'aiguë' : 'grave'})`, i));
 $('try').onclick = () => talk.preview($('try'), 'Hello, this is my voice. How can I help you today?', +$('sVoice').value, '', 'en');
@@ -321,16 +323,16 @@ $('home').onclick = async () => {
 };
 $('new').onclick = () => { projects.leave(); drawer(false); if (!busy) { current = null; drawAll(); $('input').focus(); } };
 $('retry').onclick = () => api.retry();
-$('log').onclick = $('logs').onclick = () => api.openLog();
+$('log').onclick = () => api.openLog();
 $('openSettings').onclick = () => {
-  $('sName').value = settings.name; $('sAccent').value = settings.accent; $('sShortcut').value = settings.shortcut; $('sAuto').checked = settings.autostart; $('sVoice').value = settings.voice; $('sVoiceFr').value = settings.voiceFr; $('sLang').value = settings.lang; $('sRead').checked = settings.readAloud; $('sClock').checked = settings.clock; $('sWarm').value = settings.warm; $('sTitles').checked = settings.titles; $('sBarge').checked = settings.barge; $('sWeb').checked = settings.web !== false; $('sThink').checked = settings.think !== false; talk.mics(); $('sWake').checked = settings.wake; $('sMemory').checked = settings.memory;
+  $('sUser').value = settings.user || ''; $('sName').value = settings.name; $('sAccent').value = settings.accent; $('sShortcut').value = settings.shortcut; $('sMini').value = settings.mini; $('sAide').value = settings.aide; $('sMiniEar').checked = settings.miniEar !== false; $('sMiniCoin').value = settings.miniCoin; $('sAuto').checked = settings.autostart; $('sVoice').value = settings.voice; $('sVoiceFr').value = settings.voiceFr; $('sLang').value = settings.lang; $('sRead').checked = settings.readAloud; $('sClock').checked = settings.clock; $('sWarm').value = settings.warm; $('sTitles').checked = settings.titles; $('sBarge').checked = settings.barge; $('sWeb').checked = settings.web !== false; $('sThink').checked = settings.think !== false; talk.mics(); $('sWake').checked = settings.wake; $('sMemory').checked = settings.memory;
   $('sMsg').textContent = $('voiceMsg').textContent = ''; $('settings').showModal();
 };
 if (/^https:\/\//.test(EDITION.don || '')) { $('donRow').hidden = false; $('donGo').onclick = () => window.open(EDITION.don); }
 if (EDITION.public) { $('uKey').closest('.row').hidden = true; $('sVoiceFr').querySelector('[value="tom-medium"]')?.remove(); }
 // Rubriques des réglages : clic, ou flèches du clavier
 const setTabs = [...document.querySelectorAll('#settings [role=tab]')];
-function setTab(t) { if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-o1') { oryon1.draw($('o1List')); exam.draw($('o1Exam')); veille.draw($('o1Nuit')); } if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
+function setTab(t) { if (t.id === 'tab-more') drawEco(); if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-o1') { oryon1.draw($('o1List')); exam.draw($('o1Exam')); veille.draw($('o1Nuit')); } if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
 setTabs.forEach((b, i) => { b.onclick = () => setTab(b); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = setTabs[(i + d + setTabs.length) % setTabs.length]; setTab(n); n.focus(); }; });
 $('sCancel').onclick = () => $('settings').close();
 $('persona').onclick = () => api.openPersona();
@@ -340,19 +342,25 @@ function drawMemory(list) {
   $('memClear').hidden = !list.length; $('memClear').textContent = 'Tout effacer'; clearTimeout(clearing); clearing = null;
   $('memList').replaceChildren(...(list.length ? [...list].reverse().map((f) => {
     const r = el('div'), b = el('button', '', 'Oublier'); b.type = 'button'; b.setAttribute('aria-label', `Oublier : ${f.text}`);
-    b.onclick = async () => drawMemory(await api.memory('remove', f.id)); r.append(el('span', '', f.text), b); return r;
+    b.onclick = async () => drawMemory(await api.memory('remove', f.id)); const t = el('span', '', f.text); if (f.wish) { const l = el('label', 'wish'), c = el('input'); c.type = 'checkbox'; c.setAttribute('role', 'switch'); c.checked = !!f.on; c.onchange = async () => drawMemory(await api.memory('follow', { id: f.id, on: c.checked })); l.append(c, 'Le faire à chaque réponse'); t.append(l); } r.append(t, b); return r;
   }) : [el('p', '', 'Rien pour l’instant. Discute avec lui, ou dis-lui « souviens-toi que… ».')]));
 }
 $('memOpen').onclick = async () => { drawMemory(await api.memory('list')); $('memory').showModal(); };
 $('memClose').onclick = () => $('memory').close();
 $('memForm').onsubmit = async (e) => { e.preventDefault(); const t = $('memText').value.trim(); if (!t) return; $('memText').value = ''; drawMemory(await api.memory('add', t)); };
 $('memClear').onclick = async () => { if (clearing) return drawMemory(await api.memory('clear')); $('memClear').textContent = 'Clique encore pour tout effacer'; clearing = setTimeout(() => { clearing = null; $('memClear').textContent = 'Tout effacer'; }, 4000); };
-$('gpu').onclick = async () => { $('sMsg').textContent = (await api.freeGpu()) ? 'Carte graphique libérée. Le modèle se rechargera au prochain message.' : 'Ollama ne répond pas.'; };
+globalThis.saving = { cpu: false, game: '' }; api.onEco((s) => { globalThis.saving = s; refresh(); }); // sur quoi tourne le modèle
+async function drawEco() {
+  $('gpuMode').value = settings.gpu || 'auto'; const s = await api.eco().catch(() => null); if (!s) return; const go = (n) => (n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Go';
+  $('gpuNow').textContent = s.loaded.length ? s.loaded.map((m) => (m.vram ? `${picker.label(m.name)} occupe ${go(m.vram)} de ta carte graphique.` : `${picker.label(m.name)} tourne sur ton processeur, avec ${go(m.size)} de mémoire vive.`)).join(' ') : 'Rien en ce moment : ta carte graphique est libre.';
+}
+$('gpuMode').onchange = async () => { settings = (await api.saveSettings({ gpu: $('gpuMode').value })).settings; setTimeout(drawEco, 900); };
+$('gpu').onclick = async () => { setTimeout(drawEco, 900); $('sMsg').textContent = (await api.freeGpu()) ? 'Carte graphique libérée. Le modèle se rechargera au prochain message.' : 'Ollama ne répond pas.'; };
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
-  const r = await api.saveSettings({ name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, think: $('sThink').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
+  const r = await api.saveSettings({ user: $('sUser').value.replace(/\s+/g, ' ').trim(), name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), mini: $('sMini').value.trim(), aide: $('sAide').value.trim(), miniEar: $('sMiniEar').checked, miniCoin: $('sMiniCoin').value, autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, think: $('sThink').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
   const newMic = r.settings.mic !== settings.mic; settings = r.settings; if (newMic) talk.remic(); applySettings(); drawAll(); talk.standby();
-  if (r.warning) { $('sShortcut').value = settings.shortcut; $('sMsg').textContent = r.warning; } else $('settings').close();
+  if (r.warning) { $('sShortcut').value = settings.shortcut; $('sMini').value = settings.mini; $('sAide').value = settings.aide; $('sMsg').textContent = r.warning; } else $('settings').close();
 };
 function showUpdate(u) {
   $('updateNow').hidden = u.state !== 'ready'; $('tab-maj').classList.toggle('dot', u.state === 'ready');

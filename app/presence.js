@@ -1,4 +1,4 @@
-// Garde le bot « en ligne » sur Discord tant qu'Oryon est ouvert (processus principal). Aucun message du serveur n'est reçu ni lu : la connexion ne demande aucun accès (intents 0).
+// Garde le bot « en ligne » sur Discord tant qu'Oryon est ouvert (processus principal). Par défaut, aucun message n'est reçu (intents 0). Si on lui demande de répondre aux questions, il reçoit les messages (intents 512), mais Discord ne lui donne le texte que de ceux où il est mentionné.
 let io = null, ws = null, beat = 0, again = 0, tries = 0, seq = null, acked = true, status = 'off', turn = 0;
 const set = (s) => { if (s !== status) { status = s; io?.notify(); } };
 function drop(code = 1000) { turn++; clearTimeout(again); clearInterval(beat); clearTimeout(beat); const w = ws; ws = null; try { w?.close(code); } catch { /* déjà fermée */ } }
@@ -12,8 +12,8 @@ async function open() {
   const slow = setTimeout(() => { if (mine === turn && status !== 'on') fail(0); }, 30000); slow.unref?.();
   w.onmessage = (ev) => {
     if (mine !== turn) return; let m; try { m = JSON.parse(ev.data); } catch { return; } if (m.s != null) seq = m.s;
-    if (m.op === 10) { const ms = m.d.heartbeat_interval; beat = setTimeout(() => { pulse(); if (mine === turn) beat = setInterval(pulse, ms); }, ms * Math.random()); send(2, { token: tok, intents: 0, properties: { os: process.platform, browser: 'Oryon', device: 'Oryon' }, presence: { status: 'online', since: null, afk: false, activities: [{ name: 'les mises à jour', type: 3 }] } }); }
-    else if (m.op === 11) acked = true; else if (m.op === 1) send(1, seq); else if (m.op === 7 || m.op === 9) fail(0); else if (m.op === 0 && m.t === 'READY') { clearTimeout(slow); tries = 0; set('on'); }
+    if (m.op === 10) { const ms = m.d.heartbeat_interval; beat = setTimeout(() => { pulse(); if (mine === turn) beat = setInterval(pulse, ms); }, ms * Math.random()); send(2, { token: tok, intents: io.intents?.() || 0, properties: { os: process.platform, browser: 'Oryon', device: 'Oryon' }, presence: { status: 'online', since: null, afk: false, activities: [io.intents?.() ? { name: 'tes questions', type: 2 } : { name: 'les mises à jour', type: 3 }] } }); }
+    else if (m.op === 11) acked = true; else if (m.op === 1) send(1, seq); else if (m.op === 7 || m.op === 9) fail(0); else if (m.op === 0 && m.t === 'READY') { clearTimeout(slow); tries = 0; io.ready?.(m.d?.user?.id); set('on'); } else if (m.op === 0 && m.t === 'INTERACTION_CREATE') io.interaction?.(m.d); else if (m.op === 0 && m.t === 'MESSAGE_CREATE') { try { io.message?.(m.d); } catch (e) { console.error('message', e); } }
   };
   w.onerror = () => {}; w.onclose = (e) => { clearTimeout(slow); fail(e.code); };
 }

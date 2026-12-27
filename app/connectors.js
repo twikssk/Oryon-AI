@@ -63,5 +63,5 @@ const connectors = (() => {
     const keys = [...new Set(state.list.filter((c) => c.keys && c.ready).map((c) => c.keys))]; if (keys.length) { const p = el('div', 'conKeys'); p.append(el('small', '', 'Clés enregistrées :')); for (const k of keys) p.append(button(`Oublier ${k[0].toUpperCase() + k.slice(1)}`, async () => { await api.connect('forget', k); load(); })); out.push(p); }
     out.push(el('p', 'credit', 'Avec un modèle sur ton PC, ce qu’Oryon lit reste chez toi. Avec un modèle en ligne, les passages lus sont envoyés au modèle pour répondre.')); res.replaceChildren(...out);
   }
-  return { draw(b) { box = b; load().then(dress); } };
+  return { draw(b) { box = b; load().then(dress); }, async show(id) { find = ''; if (!state) state = await api.connect('list'); const c = state.list.find((x) => x.id === id); if (!c) return; if (!c.on && !c.ready) open = id; paint(); const f = box?.querySelector('#conFind'); if (f) f.value = ''; box?.querySelector(`[data-app="${id}"]`)?.closest('.con')?.scrollIntoView({ block: 'start' }); } }; // ouvre directement la bonne appli
 })();

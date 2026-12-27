@@ -7,7 +7,7 @@ const tester = (() => {
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>'; b.append(m.test ? 'Retester' : 'Tester'); b.onclick = () => go(m); return [b];
   };
   const TEXT = {
-    ok: (t) => (t.fixes ? `Corrigé ${t.fixes === 1 ? 'une fois' : t.fixes + ' fois'}, puis testé : le code marche dans l’essai.` : 'Testé : le code marche dans l’essai.'),
+    ok: (t) => (t.fixes ? `Corrigé ${t.fixes === 1 ? 'une fois' : t.fixes + ' fois'}, puis testé : le code marche dans l’essai.${t.learned ? ' J’ai noté l’erreur pour ne plus la refaire.' : ''}` : 'Testé : le code marche dans l’essai.'),
     ko: () => 'Le code ne passe toujours pas le test après 2 corrections. Ne t’y fie pas tel quel.',
     doute: () => 'Le test échoue, mais le modèle pense que c’est le test qui se trompe. À vérifier toi-même.',
     vieux: () => 'Ce code a un problème : la version corrigée est juste en dessous.',

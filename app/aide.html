@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Oryon</title>
+<link rel="stylesheet" href="aide.css">
+</head>
+<body>
+<main id="box">
+  <header><i id="dot"></i><b id="title">Que faire de ce texte ?</b><button type="button" id="shut" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <section id="pick">
+    <p id="quote"></p><textarea id="own" rows="4" aria-label="Ton texte" placeholder="Colle ou écris un texte ici" hidden></textarea>
+    <div id="acts"></div>
+    <form id="form"><input id="extra" autocomplete="off" aria-label="Autre demande" placeholder="Ou dis-moi quoi en faire…"></form>
+  </section>
+  <section id="result" hidden>
+    <div id="out" role="status" aria-live="polite" tabindex="0"></div><p id="note" hidden></p>
+    <div id="ends"><button type="button" id="swap" class="main">Remplacer</button><button type="button" id="copy">Copier</button><button type="button" id="again">Réessayer</button><button type="button" id="back">Retour</button></div>
+  </section>
+  <footer id="where"></footer>
+</main>
+<script src="aide-vue.js"></script>
+</body>
+</html>

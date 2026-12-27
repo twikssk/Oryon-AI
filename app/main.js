@@ -8,10 +8,10 @@ const os = require('os');
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 const OLLAMA = 'http://127.0.0.1:11434';
 const EDITION = require('./edition.js'), LOCAL = 'qwen3.5:9b';
-const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: true, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
+const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', mini: MAC ? 'Control+Alt+O' : 'Alt+O', miniEar: true, aide: 'Control+Shift+O', aideLang: 'anglais', miniCoin: 'bas-droite', user: '', gpu: 'auto', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: true, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
 
 const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), music = require('./music.js');
-const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js');
+const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js'), eco = require('./economie.js'), mini = require('./mini.js'), aide = require('./aide.js');
 let win, tray, settings, quitting = false, cleaned = false, booting = null;
 let status = { state: 'starting', text: 'Démarrage…' };
 const children = {};
@@ -82,7 +82,7 @@ async function boot() {
     if (!fs.existsSync(p.ollama) && spawnSync(WIN ? 'where' : 'which', ['ollama'], { windowsHide: true }).status !== 0) return setStatus('error', 'Ollama n’est pas installé sur cet ordinateur.', true);
     setStatus('starting', 'Démarrage d’Ollama…');
     const c = run('ollama', fs.existsSync(p.ollama) ? p.ollama : 'ollama', ['serve']);
-    if (!(await waitFor(OLLAMA + '/api/tags', c, 40))) return setStatus('error', `Ollama ne démarre pas. Ouvre-le depuis ${MAC ? 'le dossier Applications' : 'le menu Démarrer'}, puis réessaie.`);
+    if (!(await waitFor(OLLAMA + '/api/tags', c, 40)) && !(await waitFor(OLLAMA + '/api/tags', {}, 8))) return setStatus('error', `Ollama ne démarre pas. Ouvre-le depuis ${MAC ? 'le dossier Applications' : 'le menu Démarrer'}, puis réessaie.`);
   }
   setStatus('ready', 'Prêt'); // on peut déjà discuter : le reste se charge derrière
 }
@@ -230,7 +230,7 @@ function mayLeave() {
 
 ipcMain.on('warm', (_e, model) => { if (model === 'auto') model = baseName(); if (!models.online(model)) models.warm(model); });
 // Le texte complet accompagne la fin : les derniers morceaux envoyés au fil de l'eau peuvent arriver après elle.
-ipcMain.handle('chat', async (_e, q) => { nuit.yield(); const got = { text: '' }; const r = await whole(q, got, await answer(q, got)); return { ...r, text: got.text }; });
+ipcMain.handle('chat', async (_e, q) => { nuit.yield(); const got = { text: '' }; const r = await whole(q, got, await answer(q, got)); try { if (r.ok && !r.stopped) lecons.heard(q.said || q.typed || q.spoken || q.messages.at(-1).content, q.messages.filter((m) => m.role === 'assistant').at(-1)?.content, got.text, models.online(r.used || r.by || q.model)); } catch (e) { console.error('leçons', e); } return { ...r, text: got.text }; });
 // Une longue réponse de code coupée en route : le modèle reprend où il s'est arrêté, et on recolle les deux morceaux.
 const OPEN = (t) => (t.match(/^[ \t]*```/gm) || []).length % 2 === 1;
 function glue(a, b) { b = b.replace(/^\s*(?:(?:voici|voilà|suite|je (?:continue|reprends))[^\n]*\n+)?/i, ''); if (OPEN(a)) b = b.replace(/^[ \t]*```[^\n]*\n/, ''); for (let n = Math.min(400, a.length, b.length); n > 7; n--) if (a.endsWith(b.slice(0, n))) return b.slice(n); return b; }
@@ -243,15 +243,17 @@ async function whole(q, got, r) {
   } return r;
 }
 // ---------- tester le code d'une réponse, dans la bulle isolée ----------
-const cours = require('./cours'), agir = require('./agir'), bulle = require('./bulle'), essai = require('./essai');
-async function tell(model, messages, system, signal, think) { let t = ''; const p = { model, messages, name: settings.name, code: system || 'Tu es un bon programmeur. Réponds en français et tutoie la personne. Donne toujours le code en entier, dans un seul bloc.', signal, onText: (x) => { t += x; } }; await (models.online(model) ? models.chat(p) : models.quick({ ...p, think })); return t.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
+const lecons = require('./lecons')({ read: readJson, write: writeJson }); ipcMain.handle('lecons', (_e, action, v) => { if (['set', 'add', 'remove', 'clear'].includes(action)) lecons[action](v); return lecons.list(); }); // ce qu'il apprend de ses erreurs de code
+const cours = require('./cours'), agir = require('./agir'), navi = require('./navigateur'), bulle = require('./bulle'), essai = require('./essai');
+const GOOD = 'Tu es un bon programmeur. Réponds en français et tutoie la personne. Donne toujours le code en entier, dans un seul bloc.';
+async function tell(model, messages, system, signal, think) { let t = ''; const p = { model, messages, name: settings.name, code: system || GOOD, signal, onText: (x) => { t += x; } }; await (models.online(model) ? models.chat(p) : models.quick({ ...p, think })); return t.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
 // Vérifie le code avant de l'enregistrer, et le fait corriger s'il y a des erreurs
 ipcMain.handle('soin', async (_e, { id, model, question, files, exist, priv, old }) => { nuit.yield();
   const ctrl = new AbortController(); requests.set(id, ctrl); memory.pause(); const step = (t) => { if (!win.isDestroyed()) win.webContents.send('chat', { id, type: 'step', data: t }); };
   try {
-    const l = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.name === 'string' && typeof f.text === 'string' && f.text.length < 600000).slice(0, 12); if (!l.length) return { state: 'non' }; let list = null;
-    const say = async (messages) => { list ||= model === 'auto' ? await route({ words: String(question), code: true, secret: !!priv }) : [model]; let e = new Error('aucun modèle'); for (const m of [...list]) { try { return await tell(m, messages, '', ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
-    return await require('./soin').heal({ files: l, question: String(question || ''), exist: (Array.isArray(exist) ? exist : []).map(String).slice(0, 3000), old: typeof old === 'string' && old.trim() ? old : null }, { say, step, bulle, signal: ctrl.signal });
+    const l = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.name === 'string' && typeof f.text === 'string' && f.text.length < 600000).slice(0, 12); if (!l.length) return { state: 'non' }; let list = null, used = '';
+    const say = async (messages) => { list ||= model === 'auto' ? await route({ words: String(question), code: true, secret: !!priv }) : [model]; let e = new Error('aucun modèle'); for (const m of [...list]) { try { used = m; return await tell(m, messages, GOOD + lecons.tips(messages[0].content, { net: models.online(m), room: 700 }), ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
+    const { solved, ...r } = await require('./soin').heal({ files: l, question: String(question || ''), exist: (Array.isArray(exist) ? exist : []).map(String).slice(0, 3000), old: typeof old === 'string' && old.trim() ? old : null }, { say, step, bulle, signal: ctrl.signal }); const learned = solved?.length ? lecons.healed(solved, question, models.online(used) && !old && !priv) : 0; return { ...r, ...(learned && { learned }) };
   } catch (e) { console.error('soin', e); return { state: 'non' }; } finally { requests.delete(id); }
 });
 ipcMain.handle('essai', async (_e, { id, model, question, answer, before, priv }) => { nuit.yield();
@@ -260,7 +262,7 @@ ipcMain.handle('essai', async (_e, { id, model, question, answer, before, priv }
   try {
     const list = model === 'auto' ? await route({ words: question, code: true, secret: !!priv }) : [model]; if (!list.length) return { state: 'non', why: 'aucun modèle n’est disponible' };
     const say = async (messages, system) => { let e; for (const m of [...list]) { try { return await tell(m, messages, system, ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
-    return await essai.check({ question: String(question), answer: String(answer), before: Array.isArray(before) ? before.slice(-4) : [] }, { say, run: (l, c) => bulle.run(l, c), step });
+    const { cause, lang, code, ...r } = await essai.check({ question: String(question), answer: String(answer), before: Array.isArray(before) ? before.slice(-4) : [] }, { say, run: (l, c) => bulle.run(l, c), step }); const learned = r.state === 'ok' && r.fixes ? lecons.tested(cause, lang, code, question, !priv && list.length > 0 && models.online(list[0])) : 0; return { ...r, ...(learned && { learned }) };
   } catch (e) { return ctrl.signal.aborted ? { state: 'stop' } : { state: 'non', why: e.message === 'fetch failed' ? 'le modèle ne répond pas' : e.message }; }
   finally { requests.delete(id); }
 });
@@ -301,7 +303,7 @@ async function route({ words, before, code, pictured, secret, spoken, last }) { 
 }
 async function answer(q, got) {
   const { model, messages, spoken, typed, code, chat, project, priv } = q; if (model !== 'auto') return reply(q, got);
-  const said = typed || spoken || messages.at(-1).content, pictured = !!messages.at(-1).images?.length, own = !code && !pictured && (!!pc.need(said, chat, !!project) || connect.pick(said, chat).on.length > 0 || await pc.wants(said)), secret = own || !!project || !!priv || messages.some((m) => m.images?.length);
+  const said = typed || spoken || messages.at(-1).content, pictured = !!messages.at(-1).images?.length, own = !code && !pictured && (!!pc.need(said, chat, !!project) || connect.pick(said, chat, messages.filter((m) => m.role === 'user').at(-2)?.content).on.length > 0 || await pc.wants(said)), secret = own || !!project || !!priv || messages.some((m) => m.images?.length);
   const list = await route({ words: said, before: messages.filter((m) => m.role === 'user').at(-2)?.content, last: messages.filter((m) => m.role === 'assistant').at(-1)?.content, code, pictured, secret, spoken: !!spoken }); if (!list.length) return { ok: false, error: models.hasKey() ? 'Tous les modèles gratuits se reposent. Réessaie dans une minute.' : 'Installe un modèle ou ajoute une clé dans la fenêtre Modèles.' };
   let r, relay = ''; for (const m of list) { r = await reply({ ...q, model: m, auto: true }, got); if (r.ok || got.text) return { ...r, used: r.used || m, ...(relay && { relay }) }; relay ||= `${strong.LIST.find((x) => strong.full(x.id) === m)?.name || m} : ${r.error}`; } return r;
 }
@@ -312,21 +314,21 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   const send = (type, data) => { if (type === 'text') got.text += data; if (!win.isDestroyed()) win.webContents.send('chat', { id, type, data }); };
   const online = models.online(model);
   // Un modèle en ligne reçoit ce qu'il sait de la personne, mais jamais d'extraits d'autres discussions.
-  const mem = code ? { facts: '', before: '', after: '' } : memory.context(typed || messages.at(-1).content, chat, !online);
-  if (auto && online) mem.facts = ''; // en automatique, ses souvenirs ne partent pas en ligne
+  const mem = code ? { facts: '', before: '', after: '', wish: '' } : memory.context(typed || messages.at(-1).content, chat, !online);
+  if (auto && online) mem.facts = ''; // en automatique, ses souvenirs ne partent pas en ligne ; ses consignes et le nom qu'il veut entendre, si
   if (project && !code) mem.facts = [mem.facts, String(project).slice(0, 80000)].filter(Boolean).join('\n\n');
   const asked = typed ? [...messages.slice(0, -1), { role: 'user', content: typed }] : messages; // sans les consignes ni les souvenirs ajoutés
-  if (mem.before || mem.after) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: mem.before + messages.at(-1).content + mem.after }];
+  if (mem.before || mem.after || mem.wish) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: mem.before + messages.at(-1).content + mem.after + mem.wish }];
   const pictured = !!messages.at(-1).images?.length, seeing = messages.some((m) => m.images?.length) ? await models.sees(model) : null;
   let lent = false; if (pictured && seeing.ok === false && seeing.other) { model = seeing.other; seeing.ok = lent = true; } // un modèle installé qui voit les images prend ce message
   if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, blind: true, error: seeing.text }; }
   if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
   messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
-  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {};
+  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code, last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {}, tips = coding || code ? lecons.tips(messages.slice(-5).map((m) => m.content).join('\n'), { net: online }) : '';
   const direct = async (rules) => {
     const think = coding && !rules && settings.think !== false; // pour du code, il réfléchit d'abord
     if (think) send('tool', 'think');
-    const cut = await models.quick({ model, messages, asked, think, coding: coding && !code && !rules, info, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE, web: rules, onText: (t) => send('text', t) });
+    const cut = await models.quick({ model, messages, asked, think, coding: coding && !code && !rules && { tips }, info, name: settings.name, persona: [persona(), mem.facts].filter(Boolean).join('\n\n'), signal: ctrl.signal, short: !!spoken, code: code && CODE + tips, web: rules, onText: (t) => send('text', t) });
     return { ok: true, cut: !!cut, ...((coding || lent) && { by: model, ...(coding && { thought: info.deep ? info.secs || 1 : 0 }) }) };
   };
   try {
@@ -346,14 +348,25 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
       const v = cours.ask(`prix ${words0}`, null)?.syms[0] || cours.ask(`prix de l’${words0}`, null)?.syms[0]; send('tool', '@l’appli');
       try { send('text', String(await win.webContents.executeJavaScript(`agent.play('oryon_graphique', ${JSON.stringify({ action: 'ouvrir', ...(v && { valeur: v }) })})`))); return { ok: true }; } catch (e) { console.error('graphique', e.message); }
     }
+    if (!disk && !code && !pictured && !coding && !onApp && navi.wants(words0)) { // le navigateur : lire la page, cliquer, lancer une vidéo
+      send('tool', '@ton navigateur'); const box = navi.box(words0, onPc ? pc.doer() : null, !online, async () => !online || pc.consent('navigateur')); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: `${navi.RULES}${onPc ? ' ' + pc.ACTS : ''}`, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) || navi.gaveUp(held) ? navi.DIDNT : held); return { ok: true, priv: true, ...r };
+    }
     if (onPc || onApp) { // une action sur la machine ou dans l'appli, dite avec d'autres mots
       send('tool', onApp ? '@l’appli' : '@ton PC'); const box = onApp ? agir.box((n, a) => win.webContents.executeJavaScript(`agent.play(${JSON.stringify(n)}, ${JSON.stringify(a)})`), onPc ? pc.doer() : null, async ({ valeur, unite }) => { const m = cours.ask(`prix ${valeur === 'or' ? 'de l’or' : valeur === 'nvidia' ? 'nvda' : valeur} ${unite || ''}`, chart); return m ? (await cours.read({ ...m, n: 60 })).text : 'Marché inconnu.'; }, words0) : pc.doer(); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: onApp ? `${onPc ? pc.ACTS + ' ' : ''}${agir.RULES(String(screen || '').slice(0, 900))}${quotes ? '\n\n' + quotes : ''} Ne dis jamais que c’est fait sans avoir appelé l’outil. Si la personne discute sans rien demander, réponds normalement.` : pc.ACTS, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) ? (onApp ? agir.DIDNT : pc.DIDNT) : held); return { ok: true, ...r };
     }
     if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mon PC, puis de redemander. N'invente aucun fichier.]` }];
     else if (!code && !pictured) { // la demande parle d'une appli connectée : le modèle peut aller y lire
-      const p = connect.pick(typed || spoken || messages.at(-1).content, chat);
+      const said1 = typed || spoken || messages.at(-1).content, p = connect.pick(said1, chat, messages.filter((m) => m.role === 'user').at(-2)?.content);
+      if (p.missing.length && connect.wants(p.asked || said1)) { // rien n'est connecté : on le dit tout de suite, sans laisser le modèle promettre de regarder
+        const c = p.missing[0]; send('text', `Je ne peux pas encore regarder : ${c.name} n’est pas connecté à Oryon. ${spoken ? 'Va dans Réglages, Plugins, pour le connecter' : 'Clique sur le bouton en dessous pour le connecter'}, puis redemande-moi.`); return { ok: true, link: { id: c.id, name: c.name } }; }
       if (p.on.length) {
-        send('tool', `@${p.on[0].name}`); const box = await connect.toolbox(p.on, !online); if (!box.tools.length) return { ok: false, error: box.errors[0] || `${p.on[0].name} ne répond pas.` };
+        send('tool', `@${p.on[0].name}`); const got1 = await connect.first(p.on, p.asked || said1); if (ctrl.signal.aborted) return { ok: true, stopped: true };
+        if (got1?.error) { send('text', `Je n’arrive pas à regarder. ${got1.error}`); return { ok: true, link: { id: p.on[0].id, name: p.on[0].name } }; }
+        if (got1) { // déjà lu : le modèle n'a plus qu'à répondre
+          connect.used(chat, p.on.map((c) => c.id)); const last = messages.at(-1), seen1 = `Contenu de ${got1.name}, lu à l’instant :\n<<<\n${got1.text.slice(0, online ? 16000 : 9000)}\n>>>\n\nQuestion : ${p.asked ? `${p.asked}\n(${last.content})` : last.content}`, rules1 = connect.SEEN(got1.name) + (spoken ? ' Ta réponse sera lue à voix haute : trois phrases au maximum, sans tableau.' : ''); messages = [...messages.slice(-7, -1), { ...last, content: seen1 }];
+          if (online) return { ok: true, priv: true, ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, web: rules1, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) }; return { ...(await direct(rules1)), priv: true };
+        }
+        const box = await connect.toolbox(p.on, !online); if (!box.tools.length) return { ok: false, error: box.errors[0] || `${p.on[0].name} ne répond pas.` };
         connect.used(chat, p.on.map((c) => c.id)); if (box.errors.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Ces applis ne répondent pas, dis-le : ${box.errors.join(' ')}]` }];
         const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: connect.RULES(p.on), box, short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
       }
@@ -367,7 +380,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
         const last = messages.at(-1); messages = [...messages.slice(0, -1), { ...last, content: found ? `Résultats de recherche pour « ${q} » :\n\n${found.text}\n\n---\nQuestion : ${last.content}` : `${last.content}\n\n[La recherche sur Internet ne répond pas. Réponds avec ce que tu sais, et dis clairement que ça peut avoir changé.]` }]; }
     }
     const rules = found && web.RULES + (spoken ? ' Ta réponse sera lue à voix haute : trois phrases au maximum, sans tableau.' : ''), sources = found?.sources;
-    if (online) return { ok: true, sources, ...(seeing?.by && pictured && { used: model }), ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, code: code && CODE, coding: coding && !code && !rules, web: rules, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) };
+    if (online) return { ok: true, sources, ...(seeing?.by && pictured && { used: model }), ...(await models.chat({ model, messages, asked, name: settings.name, memory: mem.facts, code: code && CODE + tips, coding: coding && !code && !rules && { tips }, web: rules, fast: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t) }).then((r) => (r.used ? r : { cost: r.cost, cut: r.cut }))) };
     return { ...(await direct(rules)), sources, ...(pictured && { priv: true }) };
   } catch (e) {
     if (ctrl.signal.aborted) return { ok: true, stopped: true };
@@ -376,6 +389,14 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   } finally { requests.delete(id); if (!code) memory.later(); }
 }
 ipcMain.on('stop', (_e, id) => requests.get(id)?.abort());
+// Une demande à part, sans outils, sans mémoire et sans discussion : l'aide partout, et le bot Discord
+const aside = async (model, system, text, signal, think, onText) => { nuit.yield(); memory.pause(); const id = crypto.randomUUID(), stop = new AbortController(); requests.set(id, stop); const p = { model, name: settings.name, code: system, messages: [{ role: 'user', content: text }], signal: AbortSignal.any([signal, stop.signal]), onText }; try { return models.online(model) ? (await models.chat(p)).cut : await models.quick({ ...p, think: think && settings.think !== false }); } finally { requests.delete(id); } };
+
+// ---------- tout installer ----------
+const installer = require('./installeur.js')({ read: readJson, write: writeJson, up: () => up(OLLAMA + '/api/tags'), start, pull: models.pull, stopPull: models.stopPull, exe: () => enginePaths().ollama,
+  send: (s) => { if (win && !win.isDestroyed()) win.webContents.send('install', s); },
+  done: () => { if (win && !win.isDestroyed() && win.isVisible() && win.isFocused()) return; try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: settings.name || 'Oryon', body: 'C’est installé. Pose-moi ta première question !' }); n.on('click', () => { win.show(); win.focus(); }); n.show(); } } catch (e) { console.error('notification', e.message); } } });
+ipcMain.handle('install', (_e, action, v) => installer.handle(action, v));
 
 ipcMain.handle('models', async (_e, action, value) => {
   const f = {
@@ -389,14 +410,14 @@ ipcMain.handle('models', async (_e, action, value) => {
 });
 
 // ---------- réglages ----------
-function applyShortcut(accel) {
-  globalShortcut.unregisterAll();
-  if (!accel) return true;
-  try { return globalShortcut.register(accel, toggle); } catch { return false; }
+// Trois raccourcis : la fenêtre, la mini-sphère et l'aide partout. Renvoie ce qui a été accepté.
+function applyShortcut() {
+  globalShortcut.unregisterAll(); const set = (k, f) => { if (!k) return true; try { return globalShortcut.register(k, f); } catch { return false; } };
+  const { shortcut: a, mini: b, aide: c } = settings; return { shortcut: set(a, toggle), mini: b && b === a ? false : set(b, mini.press), aide: c && (c === a || c === b) ? false : set(c, aide.press) };
 }
 function loadChats() { const all = readJson('chats.json', []); if (memory.load(all)) writeJson('chats.json', all); const had = readJson('sessions-code.json', null) || readJson('sessions-code.secours.json', null) || (fs.existsSync(file('sessions-code.json')) ? null : []); pics.start(all, Array.isArray(had) ? had : null); return all; }
 ipcMain.handle('memory', (_e, action, value) => {
-  if (action === 'add') memory.add(String(value)); else if (action === 'remove') memory.remove(value); else if (action === 'clear') memory.clear();
+  if (action === 'add') memory.add(String(value)); else if (action === 'follow') memory.follow(String(value?.id), !!value?.on); else if (action === 'remove') memory.remove(value); else if (action === 'clear') memory.clear();
   return memory.list();
 });
 ipcMain.handle('init', () => (global.twiks?.confirm(), { settings, chats: loadChats(), status, voices, mac: MAC }));
@@ -444,13 +465,12 @@ ipcMain.handle('saveSettings', (_e, next) => {
   const prev = settings;
   settings = { ...settings, ...next };
   let warning = '';
-  if (settings.shortcut !== prev.shortcut && !applyShortcut(settings.shortcut)) {
-    warning = 'Ce raccourci est invalide ou déjà pris, l’ancien est gardé.';
-    settings.shortcut = prev.shortcut;
-    applyShortcut(prev.shortcut);
+  const keys = ['shortcut', 'mini', 'aide'].filter((k) => settings[k] !== prev[k]); if (keys.length) {
+    const ok = applyShortcut(), bad = keys.filter((k) => !ok[k]); if (bad.length) { warning = 'Ce raccourci est invalide ou déjà pris, l’ancien est gardé.'; for (const k of bad) settings[k] = prev[k]; applyShortcut(); }
   }
   if (next.lang != null) voice?.postMessage({ type: 'main', lang: settings.lang });
   if ((WIN || MAC) && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
+  if (settings.gpu !== prev.gpu) eco.look(true).then(() => { if (!requests.size) unload(); });
   if (settings.memory && !prev.memory) memory.skip();
   if (!settings.memory) memory.pause();
   if (settings.name !== prev.name) tidyPersona(prev.name);
@@ -477,6 +497,11 @@ ipcMain.handle('music', (_e, action, value) => music.handle(action, value));
 ipcMain.handle('images', (_e, action, value) => images.handle(action, value, win));
 ipcMain.handle('retry', () => start());
 ipcMain.handle('freeGpu', () => freeGpu());
+eco.init({ want: () => settings.gpu, busy: () => requests.size > 0, free: unload, change: (s) => { if (win && !win.isDestroyed()) win.webContents.send('eco', s); } });
+ipcMain.handle('eco', async () => { // ce que les modèles occupent en ce moment
+  await eco.look(true); let l = []; try { l = (await (await fetch(OLLAMA + '/api/ps', { signal: AbortSignal.timeout(2500) })).json()).models || []; } catch { /* Ollama éteint */ }
+  return { cpu: eco.cpu, game: eco.game, loaded: l.map((m) => ({ name: m.name, size: m.size, vram: m.size_vram || 0 })) };
+});
 ipcMain.handle('openLog', (_e, which) => { const f = [which && which + '.log', 'jarvis.log', 'ollama.log'].find((n) => n && /^[a-z]+\.log$/.test(n) && fs.existsSync(file(n))); return f && shell.openPath(file(f)); });
 ipcMain.handle('openPersona', () => {
   const p = soul(); if (!fs.existsSync(p)) fs.writeFileSync(p, nature());
@@ -485,7 +510,7 @@ ipcMain.handle('openPersona', () => {
 });
 
 async function cleanup() {
-  images.stop(); music.stop();
+  images.stop(); music.stop(); aide.quit();
   quitting = true;
   globalShortcut.unregisterAll();
   await freeGpu();
@@ -524,6 +549,7 @@ function createWindow() {
   tray.on('click', toggle);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Afficher', click: () => { win.show(); win.focus(); } },
+    { label: 'Mini-sphère', click: () => mini.press() },
     { label: 'Libérer la carte graphique', click: freeGpu },
     { type: 'separator' },
     { label: 'Quitter', click: () => app.quit() },
@@ -551,10 +577,14 @@ else {
     Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     rootReady = files.setRoot(settings.codeRoot);
     createWindow();
-    applyShortcut(settings.shortcut);
+    mini.init({ main: () => win, conf: () => settings, raise: () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+    aide.init({ conf: () => settings, game: eco.isGame, online: models.online, label: (m) => strong.VIA[strong.via(m.replace(/^openrouter\//, ''))]?.name || 'un service en ligne', lang: (l) => { if (l !== settings.aideLang) { settings.aideLang = l; writeJson('settings.json', settings); } },
+      warm: async () => { const m = settings.model === 'auto' ? await localBase() : settings.model; if (m && !models.online(m) && status.state === 'ready') models.warm(m); }, route: () => (settings.model === 'auto' ? route({ words: '', secret: true }) : [settings.model]), // un texte sélectionné peut être privé : sur la machine d'abord
+      say: aside });
+    const taken = applyShortcut(); for (const k of ['mini', 'aide']) if (!taken[k]) console.error('raccourci déjà pris :', settings[k]); if (settings.aide && WIN) setTimeout(aide.start, 12000); // prêt avant le premier appui
     tidyPersona();
-    start();
-    require('./annonces.js').init({ read: readJson, write: writeJson, notify: () => { if (win && !win.isDestroyed()) win.webContents.send('annonces'); } }); // le bot Discord qui annonce les mises à jour
+    start(); setTimeout(installer.resume, 1500);
+    require('./annonces.js').init({ read: readJson, write: writeJson, notify: () => { if (win && !win.isDestroyed()) win.webContents.send('annonces'); }, name: () => settings.name, say: aside, route: async (q) => (settings.model === 'auto' ? route({ words: q }) : [settings.model]) }); // le bot Discord qui annonce les mises à jour
     setTimeout(() => suivi.start(), 6000); // les positions suivies avant la fermeture
     setTimeout(installVoices, 3000); // laisse d'abord l'appli s'afficher
     update.start((s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); });
