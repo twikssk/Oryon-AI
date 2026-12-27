@@ -1,15 +1,14 @@
 {
-  "2.92.0": ["Le bot Discord apparaît en ligne tant qu’Oryon est ouvert"],
-  "2.91.0": ["Un bot annonce les mises à jour tout seul sur ton serveur Discord"],
-  "2.90.0": ["Oryon monte un serveur Discord complet : salons, rôles, règlement et photo"],
+  "2.92.0": ["Ton bot Discord reste en ligne tant qu’Oryon est ouvert"],
+  "2.91.0": ["📢 Un bot qui annonce tout seul | Tes nouveautés partent sur ton serveur, dans le salon que tu choisis."],
+  "2.90.0": ["🏗️ Ton serveur Discord en une phrase | « Crée un serveur pour mon clan » : salons, rôles, règlement et photo, tout est prêt."],
   "2.89.0": ["Les mots s’allument pendant qu’Oryon parle"],
-  "2.87.0": ["Plusieurs demandes dans une seule phrase : « coupe la musique et lance YouTube »"],
-  "2.86.0": ["« C’est où la Patagonie ? » : Oryon te montre l’endroit sur le globe"],
-  "2.85.0": ["Oryon lance tes jeux Epic, Steam, Riot, Ubisoft, GOG et Rockstar"],
-  "2.84.0": ["Un atelier pour personnaliser les sphères : couleurs, matière, taille et effets"],
-  "2.83.0": ["Oryon connaît bien plus de monde : rappeurs, youtubeurs, streamers…"],
-  "2.82.0": ["« C’est quoi la Joconde ? » : elle apparaît, et Oryon t’en parle à voix haute"],
-  "2.81.0": ["La sphère fait apparaître presque tout ce que tu demandes"],
-  "2.80.0": ["Plans de maison en 3D à modifier toi-même : murs, meubles, fenêtres, étages"],
-  "2.79.0": ["Ajoute une image de ton PC et modifie-la avec l’IA"]
+  "2.87.0": ["Plusieurs demandes d’un coup : « coupe la musique et lance YouTube »"],
+  "2.86.0": ["« C’est où la Patagonie ? » : il te la montre sur le globe"],
+  "2.85.0": ["🎮 Lance tes jeux à la voix | Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League »."],
+  "2.84.0": ["Les sphères se personnalisent : couleurs, matière, taille, effets"],
+  "2.83.0": ["Il connaît les rappeurs, les youtubeurs et les streamers"],
+  "2.81.0": ["🔮 Fais apparaître ce que tu veux | « C’est quoi la Joconde ? » : elle apparaît, et Oryon t’en parle à voix haute."],
+  "2.80.0": ["🏠 Dessine ta maison en 3D | Murs, meubles, fenêtres, étages : tu changes tout à la souris."],
+  "2.79.0": ["🎨 Modifie tes images avec l’IA | Ajoute une image de ton PC et dis ce que tu veux changer."]
 }
