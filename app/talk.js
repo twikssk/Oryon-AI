@@ -66,6 +66,8 @@ const talk = (() => {
       o.connect(g).connect(out.destination); o.start(a); o.stop(a + 0.25);
     });
   }
+  // « mmh-mmh » : il a entendu son nom
+  function mhm() { speaker(); if (out.state === 'suspended') out.resume(); const x = hum(out.sampleRate), b = out.createBuffer(1, x.length, out.sampleRate), s = out.createBufferSource(), g = out.createGain(); b.copyToChannel(x, 0); s.buffer = b; g.gain.value = 0.32; s.connect(g).connect(out.destination); s.start(); }
   function standby() { // au démarrage et quand le réglage change
     if (!settings.wake) { asleep = false; api.voice({ type: 'sleep', on: false }); if (!on) { closeMic(); if ($('hint').textContent === HINT) hint(''); } return; }
     if (on || asleep) return;
@@ -82,11 +84,14 @@ const talk = (() => {
     if (busy) { hush(); api.stop(busy.id); while (busy) await new Promise((r) => setTimeout(r, 20)); }
     // Rappelé peu après : on reprend la même discussion.
     if (!current && last && Date.now() - last.at < 10 * 60e3 && chats.includes(last.chat)) { current = last.chat; drawAll(); }
-    enter(); if (!m.text) chime(true);
+    enter(); mhm();
     listen(); if (m.text) converse(m);
   }
   function sleepAgain() { chime(false); stop(); }
 
+  // Réécouter la dernière phrase autrement ; et détourner ce qui est entendu, pour l'apprentissage de la voix
+  let more = null, capture = null; const relisten = () => new Promise((done) => { more = done; setTimeout(() => { if (more === done) { more = null; done([]); } }, 9000); api.voice({ type: 'again' }); });
+  function teach(f) { capture = f; api.voice({ type: 'teaching', on: !!f }); if (!f) api.voice({ type: 'names', list: ouie.names }); if (f) on ? listen() : start(); else if (on) stop(); }
   async function start() {
     woken = null; asleep = false; api.voice({ type: 'sleep', on: false }); enter(); hint('Préparation…');
     api.voice({ type: 'load', fr: settings.voiceFr }); api.warm(settings.model);
@@ -204,13 +209,14 @@ const talk = (() => {
   async function converse(m) {
     if (!on || !listening) return;
     clearTimeout(nap);
-    if (!m.text) return listen();
+    if (!m.text || /^(?:[hm]+|hu+m+|mh+m*|mm+-?h*m+)(?:[ .,!?…-]+(?:[hm]+|hu+m+|mh+m*))*[ .!?…]*$/i.test(m.text.trim())) return listen(); // rien, ou son propre « mmh-mmh » repris par le micro
     if (settings.wake && BYE.test(m.text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim())) return sleepAgain();
     if (talkedAt < endedAt + 300 && isEcho(m.text)) return listen(); // fin de sa propre phrase
-    listening = false; spoken = []; if (m.lang) lang = m.lang;
+    listening = false; spoken = []; if (m.lang) lang = m.lang; const aloud = async (t) => { const r = reader(settings.voice, undefined, 'fr'); r.push(t); if (await r.end() && on) listen(); };
+    if (!busy) { const g = await ouie.hear(m.text, { spoken: true, again: relisten, wait: () => hint('Je cherche ce que tu veux dire…') }).catch((e) => { console.error(e); return { text: m.text }; }); if (!on) return; if (g.say) { hint(g.say); return aloud(g.say); } if (g.guess) { m = { ...m, text: g.text }; hint(`J’ai compris : ${g.guess}`); } }
     if (scene.order(m.text)?.alone) {
       const { say } = await scene.run(m.text); if (!on) return; if (!say) return listen();
-      const r = reader(settings.voice, undefined, 'fr'); r.push(say); if (await r.end() && on) listen(); return;
+      const r = reader(settings.voice, undefined, 'fr'); r.push(trade.aloud(say)); if (await r.end() && on) listen(); return;
     }
     settings.titles ? title(m.text, true) : hint('Je réfléchis…');
     const r = reader();
@@ -228,7 +234,7 @@ const talk = (() => {
     on ? listen() : orb.set({ mode: 'idle' });
   }
   api.onVoice((m) => {
-    if (m.type === 'ready') { if (on) opened(); else if (earOk) opened(); }
+    if (m.type === 'ready') { api.voice({ type: 'names', list: ouie.names }); if (on) opened(); else if (earOk) opened(); }
     else if (m.type === 'ear') { if (m.error) return console.error('OK Oryon :', m.error); earOk = true; if (settings.wake && !on) opened(); }
     else if (m.type === 'called') { if (asleep) { orb.set({ mode: 'listen', level: 0.5 }); api.warm(settings.model); } }
     else if (m.type === 'nocall') { if (asleep) orb.set({ mode: 'idle' }); }
@@ -241,6 +247,8 @@ const talk = (() => {
     else if (m.type === 'transcribing' && held) clearTimeout(unhold);
     else if (m.type === 'talking') { if (m.on) clearTimeout(nap); if (m.on) talkedAt = performance.now(); hint(m.on ? 'Je t’entends…' : 'Je t’écoute, parle normalement.'); }
     else if (m.type === 'transcribing' && listening) { orb.set({ mode: 'think' }); hint('Je transcris…'); }
+    else if (m.type === 'again') { more?.(m.texts || []); more = null; }
+    else if (m.type === 'heard' && capture) { listening = false; capture(m.text || ''); }
     else if (m.type === 'heard') listening ? converse(m) : guarding() ? barge(m) : release();
     else if (m.type === 'audio') { waiting.get(m.id)?.(m); waiting.delete(m.id); }
     else if (m.type === 'error') { console.error(m.message); if (!on && !watch) return again(); stop(`Voix indisponible : ${m.message}`.slice(0, 110)); }
@@ -273,5 +281,5 @@ const talk = (() => {
   }
   const pause = () => { hush(); clearTimeout(nap); listening = false; };
   setTimeout(standby, 6000); // après l'affichage et le démarrage du modèle
-  return { mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
+  return { teach, listen0: () => listen(), mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
 })();

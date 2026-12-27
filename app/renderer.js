@@ -80,7 +80,7 @@ function fillBot(node, m) {
       hear.classList.add('on'); name('Arrêter'); try { await talk.read(m.content); } finally { hear.classList.remove('on'); name('Écouter'); }
     }; box.append(copy, hear, ...tester.button(m)); node.append(box);
   }
-  node.append(...tester.badge(m)); if (m.made) node.append(...creer.badge(m));
+  node.append(...tester.badge(m), ...creer.verdict(m)); if (m.made) node.append(...creer.badge(m));
 }
 function draw(m) {
   if (m.role === 'user') { const n = el('div', 'user'); if (m.images?.length) { n.classList.add('has'); n.append(pieces.show(m.images)); } if (m.content) n.append(el('div', '', m.content)); return n; }
@@ -198,15 +198,21 @@ async function plugTalk(text, o, spoken) {
   if (r?.ask) { chat.messages.splice(-2); if (!chat.messages.length) { chats = chats.filter((c) => c !== chat); current = null; } if (!canSend()) return 'Le modèle n’est pas encore prêt.'; if (spoken) { const rd = talk.reader(); await sendMessage(r.ask, { spoken: true, onText: rd.push }); await rd.end(); return ''; } await sendMessage(r.ask); return ''; }
   reply.content = String(r); reply.note = ''; reply.meta = `Raccourci ${o.name}`; if (current === chat) { const n = $('messages').lastElementChild; if (n) fillBot(n, reply); $('messages').scrollTop = $('messages').scrollHeight; } save(); return reply.content;
 }
+let listening0 = false; // une phrase est en train d'être comprise
 async function send() {
-  const text = $('input').value.trim();
-  const plug = text && !busy && !pieces.any && scene.order(text); if (plug?.plugin) { $('input').value = ''; grow(); talk.pause(); const say = await plugTalk(text, plug); if (say && settings.readAloud && !talk.on) talk.read(say); $('input').focus(); return; }
+  let text = $('input').value.trim(); if (listening0) return;
+  if (text && !busy && !pieces.any && views.at === 'chat') { // pas une commande connue : a-t-il voulu dire autre chose ?
+    const h = $('hint'); if (/^(?:Tu veux dire|D’accord\. Redis|Pardon, j’ai mal)/.test(h.textContent)) h.textContent = ''; const old = h.textContent; listening0 = true; let r; try { r = await ouie.hear(text, { wait: () => { h.textContent = 'Je cherche ce que tu veux dire…'; } }); } catch (e) { console.error(e); r = { text }; } finally { listening0 = false; if (h.textContent === 'Je cherche ce que tu veux dire…') h.textContent = old; }
+    if ($('input').value.trim() !== text) return; if (r.say) { $('input').value = ''; grow(); h.textContent = r.say; setTimeout(() => { if (h.textContent === r.say) h.textContent = old; }, 9000); if (settings.readAloud && !talk.on) talk.read(r.say); return; }
+    if (r.guess) { text = r.text; $('input').value = text; }
+  }
+  const plug = text && !busy && !pieces.any && scene.order(text); if (plug?.plugin) { $('input').value = ''; grow(); talk.pause(); const say = await plugTalk(text, plug); if (say && settings.readAloud && !talk.on) talk.read(trade.aloud(say)); $('input').focus(); return; }
   if (text && !busy && !pieces.any && scene.order(text)?.alone) {
-    const quiet = scene.order(text); if ((quiet.music || quiet.pc) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(say); } return; } // la musique ne ferme pas la discussion
+    const quiet = scene.order(text); if ((quiet.music || quiet.pc || quiet.chart) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(trade.aloud(say)); } return; } // la musique ne ferme pas la discussion
     // « fais apparaître la Terre » : on revient à l'écran d'accueil pour la voir
     $('input').value = ''; grow(); current = null; drawAll(); const before = $('hint').textContent, { say } = await scene.run(text);
     if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, 4000);
-    if (say && settings.readAloud && !talk.on) talk.read(say); return;
+    if (say && settings.readAloud && !talk.on) talk.read(trade.aloud(say)); return;
   }
   if ((!text && !pieces.any) || pieces.busy || !canSend() || busy) return;
   talk.pause();
@@ -254,14 +260,14 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   };
   const id = crypto.randomUUID();
   busy = { id, on(m) {
-    if (m.type === 'text') onText?.(m.data);
+    if (m.type === 'step') { reply.note = m.data; return paint(); } if (m.type === 'text') onText?.(m.data);
     if (m.type === 'tool') reply.note = m.data.startsWith('@') ? `Je regarde dans ${m.data.slice(1)}…` : TOOLS[m.data] || `Outil : ${m.data}`;
     else { reply.note = ''; reply.content += m.data; if (!onText) orb.set({ mode: 'speak' }); }
     paint();
   } };
   refresh(); orb.set({ mode: 'think' });
-  const asked = settings.model;
-  const r = await api.chat({ id, model: asked, messages: history, spoken: spoken ? text : '', typed: text || LOOK, chat: current.id, priv: current.messages.some((m) => m.priv), project: projects.context(current, history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' '), netModel(asked) ? 60000 : 12000) });
+  const asked = settings.model; agent.start();
+  const r = await api.chat({ id, model: asked, messages: history, spoken: spoken ? text : '', typed: text || LOOK, screen: agent.screen(), chart: bourse.open ? { syms: bourse.shown.syms, span: bourse.shown.key } : null, chat: current.id, priv: current.messages.some((m) => m.priv), project: projects.context(current, history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' '), netModel(asked) ? 60000 : 12000) });
   if (r.text?.length > reply.content.length) { onText?.(r.text.slice(reply.content.length)); reply.content = r.text; } // la fin peut arriver après le signal de fin
   reply.note = r.stopped ? 'Réponse arrêtée.' : ''; if (r.sources?.length && reply.content) reply.sources = r.sources;
   if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
@@ -269,9 +275,14 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   if (r.priv) reply.priv = true; if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
   if (r.ok && !r.stopped && !r.cut && !images.length && reply.content.includes('```')) { // il a écrit un programme : on en fait un vrai fichier
     const past = own.messages.find((m) => m.made), again = !creer.fresh(text) && past, list = !creer.asks(text) && (creer.fresh(text) || again) ? creer.parse(reply.content, creer.fresh(text) ? text : past.made.files[0].split('/').pop().replace(/(?:-\d+)?\.\w+$/, '')) : [];
+    const mine = list.filter((x) => !x.extra).map(({ name, text: t }) => ({ name, text: t })); if (mine.length) { // vérifié et corrigé avant d'être enregistré
+      const vid = crypto.randomUUID(); busy = { id: vid, on(x) { if (x.type === 'step') { reply.note = x.data; paint(); } } }; reply.note = 'Je vérifie le code…'; paint(); orb.set({ mode: 'think' });
+      const v = await api.soin({ id: vid, model: asked, question: text, files: mine, exist: [], priv: !!reply.priv }).catch(() => null); reply.note = ''; if (v && v.state !== 'non') { const { files: done, ...rest } = v; reply.check = rest; for (const x of done || []) { const it = list.find((y) => y.name === x.name && !y.extra); if (it && it.text !== x.text) { reply.content = creer.swap(reply.content, it.text, x.text); it.text = x.text; } } }
+    }
     if (list.length) { const k = await api.code('make', { files: list, group: creer.slug(text) }); if (k.ok) reply.made = { ...k.ok, dir: 'Documents\\Oryon', ...(list.next && { next: list.next }) }; else reply.error = `Le fichier n’a pas pu être créé : ${k.error}`; }
   }
   busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus();
+  if (agent.moved && !spoken && current === own && !reply.error) { current = null; drawAll(); const h = $('hint'), t = reply.content.slice(0, 220); h.textContent = t; setTimeout(() => { if (h.textContent === t) h.textContent = ''; }, 7000); } // on laisse voir ce qu'il vient d'afficher ; la discussion reste dans la liste
   return reply.content;
 }
 
@@ -365,5 +376,5 @@ api.onStatus(setStatus);
   settings = s.settings; chats = s.chats;
   if (s.mac) { document.body.classList.add('mac'); $('autoText').textContent = 'Lancer à l’ouverture de session'; }
   await projects.use({ load: () => api.projects('load'), save: (l) => api.projects('save', l), chats: () => chats, current: () => current, title: titleOf, at: lastAt, keep: () => save(), busy: () => !!busy, refresh: drawList, pdf: (b) => api.projects('pdf', new Uint8Array(b)), open: (c) => { current = c; drawAll(); }, fresh: () => { $('new').click(); } });
-  applySettings(); tick(); drawAll(); setStatus(s.status); showVoices(s.voices); showUpdate(await api.update()); $('input').focus();
+  trade.mount(); applySettings(); tick(); drawAll(); setStatus(s.status); showVoices(s.voices); showUpdate(await api.update()); $('input').focus();
 })();

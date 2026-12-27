@@ -28,7 +28,7 @@ const scene = (() => {
     }
   };
   if (typeof window !== 'undefined') window.api.places().then(load, console.error);
-  const GO = /\b(?:montre[rsz]?|affiche[rsz]?|(?:fai[ts]?|faire) (?:a )?(?:apparai?t?re|apparait|paraitre|voir)|zoome[rsz]?|survole[rsz]?|localise[rsz]?|situe[rsz]?|show(?: me)?|ou est|ou sont|ou se (?:trouve(?:nt)?|situe(?:nt)?)|where is|va|vas|aller|allons|emmene[rsz]?|direction)\b/g;
+  const GO = /\b(?:montre[rsz]?|affiche[rsz]?|(?:fai[ts]?|faire) (?:a )?(?:apparai?t?re|apparait|paraitre|voir)|zoom(?:e[rsz]?)?|survole[rsz]?|localise[rsz]?|situe[rsz]?|show(?: me)?|ou est|ou sont|ou se (?:trouve(?:nt)?|situe(?:nt)?)|where is|va|vas|aller|allons|emmene[rsz]?|direction)\b/g;
   const LIGHT = /^(?:va|vas|aller|allons|emmene|direction|ou|where)/; // verbes trop courants : seulement si la phrase ne dit rien d'autre
   const SMALL = new Set('moi nous voir ou est sont se trouve trouvent situe a au aux en sur dans vers la le les l du de des d carte pays ville region continent ile the to in on of map'.split(' '));
   const ARTICLE = new Set('la le les l du des'.split(' '));
@@ -93,11 +93,25 @@ const scene = (() => {
     if (!where) return null;
     return { body: 'terre', towns: what === 'capitale' ? 'capitales' : what, one: what === 'capitale', place: where, alone: (ask || LEAD.test(lead)) && (!rest || ON_MAP.test(rest) || /^(?:de ce pays|du pays|la)$/.test(rest)) };
   }
+  // Un village ou une ville que la liste ne connaît pas : cherché dans le monde entier. « zoome sur Saint-Dié-des-Vosges », « montre-moi le village de Riquewihr »
+  function seekOf(text, n) {
+    if (n.length > 90 || !text) return null; const t = text.trim().replace(/[’`]/g, "'").replace(/[ .!?]+$/, '').replace(/[ ,]+(?:s'il te pla[iî]t|stp|please|en 3 ?d|en trois d)$/i, ''), earth = orb.body === 'terre';
+    const m = t.match(/^(?:(?:ok|bon|allez|et|maintenant|oryon|orion|tu peux|peux-tu|on)[ ,]+)*(zoome?r?|survole[rz]?|localise[rz]?|situe[rz]?|vas?|aller|allons|emm[eè]ne|direction|descends?|entre|plonge|visite|montre[rz]?|affiche[rz]?|o[uù] (?:est|se trouve|se situe))(?:[- ](?:moi|nous))?[ ,]+(.{2,60})$/i); if (!m) return null;
+    let name = m[2], sure = false; const verb = flat(m[1]), kind = name.match(/^(?:(?:sur|dans|[aà]|au|vers|pour) )?(?:le |la |mon |ma |l')?(?:petit |petite )?(?:village|ville|commune|bourg|hameau|lieu[- ]dit)(?: de la| de| du| des)?(?: d')?[ ]+(.+)$/i) || name.match(/^(?:(?:sur|dans|[aà]|au|vers|pour) )?(?:le |la )?(?:village|ville|commune|bourg|hameau) d'(.+)$/i); if (kind) { name = kind[1].replace(/^d'/i, ''); sure = true; }
+    const small = name.match(/^(?:sur|dans|[aà]|au|aux|en|vers|jusqu'[aà]) (.+)$/i); if (small) name = small[1]; else if (/^(?:vas?|aller|allons|descend|entre|plonge|emmene)/.test(verb) && !kind) return null; const cap = /^(?:(?:la|le|les|l'|Saint|Sainte)[ -]?)?\p{Lu}/u.test(name);
+    if (name.split(/[ -]/).length > 8 || /\b(?:photos?|images?|vid[ée]os?|recette|code|comment|pourquoi|exemple|musique|voitures?|fen[eê]tre|[ée]cran|page|r[ée]glages?|param[eè]tres|discussion)\b/i.test(name)) return null;
+    if (!sure && !cap && !(earth && !/^(?:montre|affiche|ou )/.test(verb) && !/^(?:le|la|les|l'|mon|ma|mes|ton|ta|tes|ce|cette|un|une|des|du) ?/i.test(name))) return null; if (!sure && !earth && /^(?:montre|affiche|visite|entre|ou )/.test(verb)) return null; return { body: 'terre', seek: name, alone: true };
+  }
+  async function seek(name) {
+    const mine = ++count; let p; const h = document.getElementById('hint'); h.textContent = `Je cherche ${name}…`;
+    try { const v = orb.view; p = await api.lieu(name, city.at ? { lat: city.at.y, lon: city.at.x } : v && v.size > 1.5 ? { lat: v.lat, lon: v.lon } : null); } catch (e) { console.error(e); return 'Je n’arrive pas à chercher ce lieu. Vérifie ta connexion Internet.'; }
+    if (mine !== count) return ''; if (!p) return `Je ne trouve pas « ${name} » sur la carte.`; return (await dive({ ...p, c: 1 })) ? `Voilà ${p.n}${p.where ? `, ${p.where}` : ''}.` : OFFLINE;
+  }
   function whereTo(n) {
     for (const m of n.matchAll(GO)) {
       const hit = find(n.slice(m.index + m[0].length).trim().split(' ')); if (!hit) continue;
       const alone = LEAD.test(n.slice(0, m.index).trim()) && ON_MAP.test(hit[1]); if (!alone && LIGHT.test(m[0])) continue;
-      return hit[0].mon ? { body: 'terre', dive: hit[0], alone } : { body: 'terre', place: hit[0], alone };
+      return hit[0].mon || (hit[0].c && /^zoom/.test(m[0])) ? { body: 'terre', dive: hit[0], alone } : { body: 'terre', place: hit[0], alone };
     }
     if (orb.place) { // déjà au-dessus d'un pays : « et l'Italie ? », « maintenant Tokyo »
       if (/^(?:(?:ok|et|maintenant) )*(?:de ?zoo?me?[rsz]?|des zoo?ms?|recule[rsz]?|eloigne[rsz]?|vue d ensemble|zoom out|p?rend[st]? du recul)\b/.test(n)) return { body: 'terre', alone: true };
@@ -142,8 +156,8 @@ const scene = (() => {
   // Une vraie marque : cherchée dans le garage (Sketchfab). Sans clé, on garde la voiture dessinée du même genre.
   const MAKE = new Set('audi bmw mercedes porsche volkswagen vw renault peugeot citroen ferrari lamborghini lambo mclaren bugatti pagani koenigsegg toyota nissan honda mazda subaru mitsubishi suzuki lexus infiniti acura ford dodge chevrolet cadillac jeep chrysler pontiac buick gmc tesla rivian lucid rimac fiat abarth lancia maserati skoda opel vauxhall volvo saab kia hyundai dacia bentley hummer byd polestar daihatsu isuzu datsun alfa aston rolls land range'.split(' '));
   const MODELS = new Set('golf clio megane twingo supra skyline gtr corvette mustang camaro challenger charger civic corolla yaris polo corsa astra fiesta focus 206 207 208 308 3008 2008 911 cayenne macan panamera taycan urus huracan aventador gallardo countach purosangue bentayga cullinan duster qashqai tiguan captur scenic touran kangoo berlingo hilux raptor defender coccinelle 2cv 4l impreza silvia miata chiron veyron huayra mini smart seat cupra alpine lotus jaguar leon ranger ds a3 c3 micra'.split(' '));
-  const TRIM = new Set('gti gtd gte r s rs gt gt2 gt3 gt4 st sport amg m turbo cooper countryman clubman coupe cabriolet cabrio spider spyder svj sv se sto tdi tsi type evo sti wrx nismo hellcat demon shelby cobra raptor plaid performance black series competition touring break suv berline abarth quattro carrera superfast stradale speciale trophy cup williams v6 v8 v10 v12'.split(' '));
-  const NOT = new Set('logo prix photo photos image images video videos usine histoire site boutique magasin concession concessionnaire annonce annonces occasion moteur plan fiche code liste comment pourquoi que qui quoi pour avec sur entre contre dans vs ou mon son ses conso consommation performances performance chiffres ventes vente gamme difference differences jeu maison derniere dernier dernieres derniers meilleure meilleur meilleures comparatif caracteristiques resultats action bourse cours publicite pub entretien probleme problemes defauts avis essai pourrait serait'.split(' '));
+  const TRIM = new Set('g gti gtd gte r s rs gt gt2 gt3 gt4 st sport amg m turbo cooper countryman clubman coupe cabriolet cabrio spider spyder svj sv se sto tdi tsi type evo sti wrx nismo hellcat demon shelby cobra raptor plaid performance black series competition touring break suv berline abarth quattro carrera superfast stradale speciale trophy cup williams v6 v8 v10 v12'.split(' '));
+  const NOT = new Set('boyard lux logo prix photo photos image images video videos usine histoire site boutique magasin concession concessionnaire annonce annonces occasion moteur plan fiche code liste comment pourquoi que qui quoi pour avec sur entre contre dans vs ou mon son ses conso consommation performances performance chiffres ventes vente gamme difference differences jeu maison derniere dernier dernieres derniers meilleure meilleur meilleures comparatif caracteristiques resultats action bourse cours publicite pub entretien probleme problemes defauts avis essai pourrait serait'.split(' '));
   function wantOf(n) {
     const up = orb.vehicle, cut = n.search(/ (?:et|puis) (?=(?:dis|raconte|explique|parle|donne|quel|combien|c est|qu |pourquoi|comment)\b)/), alone = cut < 0, q = alone ? n : n.slice(0, cut);
     if (up?.kind === 'objet' && globalThis.showroom?.more && /^(?:(?:montre|affiche|mets|cherche|trouve|donne)[rsz]? )?(?:(?:moi|m en) )?(?:une? )?(?:autre|suivante?|prochaine?)(?: (?:modele|version|exemplaire))(?: (?:stp|s il te plait))*$/.test(q)) return { car: { next: true }, alone: true };
@@ -199,15 +213,28 @@ const scene = (() => {
   }
 
   // { body } : astre à mettre au centre, '' pour revenir au noyau. alone : rien d'autre n'est demandé dans la phrase.
+  // La voix répète parfois la commande, entière ou coupée : « Ouvre les graphiques. Ouvre les graph »
+  function once(text) {
+    const l = String(text || '').split(/(?<=[.!?…])\s+/).filter((x) => flat(x)); if (l.length < 2 || l.length > 5) return text; const a = flat(l[0]); if (a.length < 6) return text;
+    return l.slice(1).every((x) => { const b = flat(x); return b === a || a.startsWith(b); }) ? l[0] : text;
+  }
   function order(text) { // d'abord la phrase telle quelle, puis ses synonymes
-    const o = exact(text); if ((o && !o.pc?.seek && !(o.place && /^vire/.test(flat(text)))) || !globalThis.synonymes || !text) return o; for (const t of synonymes.variants(text)) { const r = exact(t); if (synonymes.sure(r)) return r; } return o;
+    text = once(text);
+    const o = exact(text); if (globalThis.synonymes && text && (!o || (o.car?.brand && !o.car.want))) { const t = synonymes.autos(text, HUE, !!orb.vehicle), r = t && exact(t); if (r?.car && r.alone) return r; } // une marque mal entendue
+    if ((o && !o.pc?.seek && !(o.place && /^vire/.test(flat(text)))) || !globalThis.synonymes || !text) return o; for (const t of synonymes.variants(text)) { const r = exact(t); if (synonymes.sure(r)) return r; } return o;
   }
   function exact(text) {
     const n = flat(text), up = orb.body, ride = orb.vehicle; let m;
+    // « enlève la discussion » : les messages laissent la place à ce qui est derrière. Rien n'est supprimé.
+    if (/^(?:(?:ok|bon|allez|maintenant|oryon|orion|tu peux|et) )*(?:(?:enleve|cache|ferme|masque|quitte|retire|vire|degage|range|reduis)[rsz]?(?: moi)? (?:la |le |les |cette |ce |mes |tous les )?(?:discussions?|conversations?|chat|messages?|textes?)|(?:(?:ouvre|commence|lance|demarre|cree|fais)[rsz]?(?: moi)? )?(?:une )?nouvelle (?:discussion|conversation))(?: (?:stp|s il te plait|a l ecran|de l ecran|maintenant))*$/.test(n)) return { body: '', chat: false, alone: true };
+    if (orb.place && /^(?:(?:et|ok|dans) )*la ville$/.test(n)) return into('entre dans la ville');
     // « lance la démo », « montre-moi une démonstration de tout ce que tu sais faire »
     if ((m = n.match(/^(?:(?:ok|bon|allez|vas y|oryon|orion|stp|tu peux|peux tu|est ce que tu peux) )*(?:(?:relance|lance|demarre|commence|joue|affiche|montre|fai[st]?|faire|start|play|show|arrete|stop|stoppe|coupe|quitte)[rsz]? )?(?:(?:moi|nous|me|toi|en|la|le|une|ta|the|a) )*(?:demo|demonstration|visite guidee)(?: (?:complete|generale|de tout|de l ia|de l appli|de l application|de toute l ia|de toi|d oryon|de tout ce que tu (?:sais|peux) faire|de ce que tu (?:sais|peux) faire|stp|s il te plait|maintenant|please))*$/))) return { body: '', demo: !/\b(?:arrete|stop|stoppe|coupe|quitte)[rsz]?\b/.test(n), alone: true };
+    const deal = globalThis.trade?.order(text); if (deal) return { body: '', trade: deal, chart: true, alone: true };
+    const chart = globalThis.bourse?.order(n); if (chart) return { body: '', chart, alone: true };
     const now = globalThis.pc?.order(text, true); if (now) return now;
     const plug = globalThis.plugins?.order(text); if (plug) return { body: '', ...plug };
+    const dress = ride && !/\bne (?:me )?(?:fai|montre|affiche|passe|va)/.test(n) && globalThis.atelierOrder?.(n, HUE); if (dress) return { car: dress, alone: true };
     const pic = imageOf(text); if (pic) return pic;
     const song = tune.order(text); if (song && !((up || ride) && /^volume/.test(song.music.do) && /^(?:monte|descend)/.test(n) && !/son|volume|musique/.test(n))) return song;
     if (/^(?:(?:ok|bon|allez|maintenant|oryon|orion|tu peux) )*(?:ouvre[rsz]?|ouvrir|passe[rsz]?|va|affiche[rsz]?|montre[rsz]?|lance[rsz]?|active[rsz]?|open|met[st]?(?: toi)?)(?: (?:moi|toi|en|dans|sur|a|la|le|l))* ?(?:partie|mode|espace|page|onglet)? ?(?:code|codage|coder)(?: (?:stp|s il te plait|maintenant))*$/.test(n) && /partie|mode|espace|page|onglet|coder|^(?:passe|va|open)/.test(n)) return { body: '', code: true, alone: true };
@@ -221,7 +248,6 @@ const scene = (() => {
     const doors = ride && n.match(/^(?:(?:ok|et|maintenant|tu peux|vas y|allez|oryon|orion|please) )*(ouvre[rsz]?|ouvrir|ouvres|open|referme[rsz]?|ferme[rsz]?|close)(?: (?:moi|lui|toutes?|les|la|ses|sa|l|the|her|its|voiture|de))* (?:portes?|portieres?|doors?)(?: (?:de|la|voiture|stp|s|il|te|plait|maintenant|du|bolide))*$/); if (doors) return { car: { doors: /^(?:ouv|open)/.test(doors[1]) }, alone: true };
     if (/^(?:(?:ok|bon|allez|maintenant|oryon|orion|tu peux) )*(?:(?:ouvre|ouvrir|affiche|montre|va)[rsz]?(?: (?:moi|dans|a|au))* (?:le |mon |ton )?garage|(?:montre|affiche)[rsz]?(?: moi)? (?:toutes )?les voitures (?:disponibles|a telecharger)|(?:cherche|trouve|telecharge|ajoute)[rsz]?(?: moi)? (?:une|des)(?: autres?)? voitures?)(?: (?:stp|s il te plait))*$/.test(n)) return { car: { garage: true }, alone: true };
     if (globalThis.showroom?.shown && /^(?:ferme|quitte)[rsz]?(?: moi)? (?:le |mon )?garage$/.test(n)) return { car: { garage: false }, alone: true };
-    const dress = ride && globalThis.atelierOrder?.(n, HUE); if (dress) return { car: dress, alone: true };
     const step = (up || ride) && moves(n, ride); if (step) return step;
     if (tour && ride && /^(?:(?:ok|oui|attends) )*(?:stop|pause|arrete(?: toi| la)?|(?:garde|reste sur|j aime bien|je veux) (?:celle|celui|la|cette voiture)(?: (?:ci|la))?)$/.test(n)) return { car: { keep: true }, alone: true };
     const auto = thingOf(n) || wantOf(n) || carOf(n); if (auto) return auto;
@@ -230,21 +256,25 @@ const scene = (() => {
     const spot = towns(n) || whereTo(n); if (spot) return spot;
     if (up && (m = n.match(NEXT))) { const i = TOUR.indexOf(up === 'lune' ? 'terre' : up), back = /prec|avant|prev/.test(m[1]); return { body: TOUR[(i + (back ? TOUR.length - 1 : 1)) % TOUR.length], alone: true }; }
     if (up && (m = n.match(BARE))) return { body: WORDS[m[1]], alone: true };
-    return globalThis.pc?.order(text) || null;
+    return globalThis.pc?.order(text) || seekOf(text, n);
   }
   const stop = () => { clearInterval(tour); tour = null; };
   let count = 0; const turn = () => count; // change à chaque nouvelle demande
   async function apply(o) {
     count++;
     if (o.demo != null) { if (!o.demo) demo.stop(); else setTimeout(demo.start, 60); return ''; }
+    if (o.trade) return globalThis.trade.run(o.trade);
+    if (o.chart) return globalThis.bourse.run(o.chart);
     if (o.pc) return globalThis.pc.run(o.pc);
     if (o.plugin) return plugTalk(o.text || '', o, true);
     if (o.code) { views.go('code'); return ''; }
-    if (o.music) return tune.run(o.music); if ($('big').open) $('big').close(); // on demande à voir autre chose
+    if (o.chat === false) { $('new').click(); return ''; }
+    if (o.music) return tune.run(o.music); if ($('big').open) $('big').close(); globalThis.bourse?.close(); // on demande à voir autre chose
     if (o.image != null) { views.go('image').then(() => o.image && painter.create(o.image)); return ''; }
     if (o.sights) return visitAll(o.sights);
+    if (o.seek) return seek(o.seek);
     if (o.dive) return (await dive(o.dive)) ? `Voilà ${o.dive.s || o.dive.n}${o.dive.mon ? '' : ' en 3D'}.` : OFFLINE;
-    if (o.back) { city.leave(); return ''; }
+    if (o.back) { city.rise(); return ''; }
     if (o.move && city.at) { city.move(o.move); return ''; }
     if (o.place?.c && city.at && !o.towns) { const p = o.place; return (await dive(p)) ? `Voilà ${p.s || p.n}.` : OFFLINE; } // déjà en 3D : on change de ville
     diving++; city.leave();
@@ -308,7 +338,7 @@ const scene = (() => {
   }
   if (typeof window !== 'undefined') setInterval(reveal, 350);
   // « montre-moi Paris en 3D », « entre dans la ville », « visite Lyon », « montre les immeubles »
-  const IN3D = /\b(?:en|in|version|vue)? ?(?:3 ?d|trois d|trois dimensions|relief)\b/, ENTER = /^(?:(?:ok|et|maintenant|tu peux|vas y) )*(?:entre[rsz]?|visite[rsz]?|descend[sr]?e?|plonge[rsz]?|survole[rsz]?|promene[rsz]?(?: moi| toi)?|balade[rsz]?(?: moi| toi)?|(?:montre[rsz]?|affiche[rsz]?|voir)(?: moi)? (?:les |ses |des )?(?:immeubles|batiments|buildings|rues|maisons))\b(.*)/;
+  const IN3D = /\b(?:en|in|version|vue)? ?(?:3 ?d|trois d|trois dimensions|relief)\b/, ENTER = /^(?:(?:ok|et|maintenant|tu peux|vas y) )*(?:(?:zoom(?:e[rsz]?)?|va|vas|rentre[rsz]?|on va|emmene moi)(?= (?:dans|sur|vers|en|a) (?:la|cette|sa) ville(?: |$))|entre[rsz]?|visite[rsz]?|descend[sr]?e?|plonge[rsz]?|survole[rsz]?|promene[rsz]?(?: moi| toi)?|balade[rsz]?(?: moi| toi)?|(?:montre[rsz]?|affiche[rsz]?|voir)(?: moi)? (?:les |ses |des )?(?:immeubles|batiments|buildings|rues|maisons))\b(.*)/;
   function into(n) {
     const flat3 = n.replace(IN3D, ' ').replace(/ +/g, ' ').trim(), m = n.match(ENTER), here = city.at || orb.place;
     if (flat3 === n && !m) return null; if (m && flat3 === n && /descend|plonge/.test(m[0].split(' ')[0]) && !/^ (?:dans|sur|a|vers|en)\b/.test(m[1])) return null;
@@ -343,7 +373,7 @@ const scene = (() => {
   }
   // Applique l'ordre et renvoie ce qu'il faut en dire, ou null si la phrase n'en contient pas.
   async function run(text) { const o = order(text); if (o?.plugin) o.text = text; return o && { say: await apply(o) }; }
-  const note = (o) => (o.music ? 'La demande de musique vient d’être faite.' : o.image != null ? 'L’espace Images vient de s’ouvrir.' : o.code ? 'L’espace Coder vient de s’ouvrir.' : o.car?.thing || o.car?.things ? `L’écran affiche maintenant ${o.car.thing ? `l’objet 3D « ${o.car.thing.name} »` : 'les objets 3D'} de l’utilisateur. C’est déjà fait : réponds au reste de la demande.` : o.car?.want && globalThis.showroom && !globalThis.showroom.ready ? 'Le garage vient de s’ouvrir : pour télécharger cette voiture 3D, l’utilisateur doit y coller sa clé Sketchfab. Réponds au reste de la demande.' : o.car?.want && globalThis.showroom ? `Oryon télécharge en ce moment la voiture 3D demandée (${o.car.name}), elle va apparaître à l’écran. Réponds au reste de la demande.` : o.car ? `L’écran affiche maintenant ${o.car.all ? 'des voitures, l’une après l’autre' : 'une voiture en 3D'}, un dessin original et non un modèle de marque. C’est déjà fait : réponds au reste de la demande.` : o.sights ? 'L’écran fait visiter les monuments de la ville en 3D. C’est déjà fait : réponds au reste de la demande.' : o.dive ? `L’écran affiche maintenant ${o.dive.s || o.dive.n} en 3D, avec ses immeubles. C’est déjà fait : réponds au reste de la demande.` : o.back ? 'La vue est revenue au globe.' : o.move ? 'La vue vient de bouger comme demandé.' : o.towns === '' ? 'Les villes viennent d’être retirées du globe. C’est déjà fait : réponds au reste de la demande.' : o.towns ? `L’écran affiche maintenant ${o.towns === 'villes' ? 'les grandes villes' : o.one ? 'la capitale' : 'les capitales'} ${o.place === WORLD ? 'du monde' : of(o.place)} sur le globe terrestre${o.one && caps[o.place.k] ? ` (${caps[o.place.k].say || caps[o.place.k].n})` : ''}. C’est déjà fait : réponds au reste de la demande.` : o.place ? `L’écran survole maintenant ${o.place.s || o.place.n} sur le globe terrestre. C’est déjà fait : réponds au reste de la demande.` : o.body ? `L’écran vient d’afficher ${o.tour || o.system ? 'le système solaire' : LABEL[o.body] + ', avec les planètes du système solaire en orbite autour'}. C’est déjà fait : réponds au reste de la demande.` : 'Les planètes viennent de disparaître de l’écran, la sphère d’énergie est revenue. C’est déjà fait : réponds au reste de la demande.');
-  return { FLEET, things, display, turn, order, run, note, load, go, visit, dive, closest };
+  const note = (o) => (o.trade ? 'La demande sur le TP et le SL vient d’être traitée par Oryon.' : o.chart ? 'Les graphiques de trading en direct viennent de s’ouvrir à l’écran.' : o.music ? 'La demande de musique vient d’être faite.' : o.image != null ? 'L’espace Images vient de s’ouvrir.' : o.code ? 'L’espace Coder vient de s’ouvrir.' : o.car?.thing || o.car?.things ? `L’écran affiche maintenant ${o.car.thing ? `l’objet 3D « ${o.car.thing.name} »` : 'les objets 3D'} de l’utilisateur. C’est déjà fait : réponds au reste de la demande.` : o.car?.want && globalThis.showroom && !globalThis.showroom.ready ? 'Le garage vient de s’ouvrir : pour télécharger cette voiture 3D, l’utilisateur doit y coller sa clé Sketchfab. Réponds au reste de la demande.' : o.car?.want && globalThis.showroom ? `Oryon télécharge en ce moment la voiture 3D demandée (${o.car.name}), elle va apparaître à l’écran. Réponds au reste de la demande.` : o.car ? `L’écran affiche maintenant ${o.car.all ? 'des voitures, l’une après l’autre' : 'une voiture en 3D'}, un dessin original et non un modèle de marque. C’est déjà fait : réponds au reste de la demande.` : o.sights ? 'L’écran fait visiter les monuments de la ville en 3D. C’est déjà fait : réponds au reste de la demande.' : o.dive ? `L’écran affiche maintenant ${o.dive.s || o.dive.n} en 3D, avec ses immeubles. C’est déjà fait : réponds au reste de la demande.` : o.back ? 'La vue est revenue au globe.' : o.move ? 'La vue vient de bouger comme demandé.' : o.towns === '' ? 'Les villes viennent d’être retirées du globe. C’est déjà fait : réponds au reste de la demande.' : o.towns ? `L’écran affiche maintenant ${o.towns === 'villes' ? 'les grandes villes' : o.one ? 'la capitale' : 'les capitales'} ${o.place === WORLD ? 'du monde' : of(o.place)} sur le globe terrestre${o.one && caps[o.place.k] ? ` (${caps[o.place.k].say || caps[o.place.k].n})` : ''}. C’est déjà fait : réponds au reste de la demande.` : o.place ? `L’écran survole maintenant ${o.place.s || o.place.n} sur le globe terrestre. C’est déjà fait : réponds au reste de la demande.` : o.body ? `L’écran vient d’afficher ${o.tour || o.system ? 'le système solaire' : LABEL[o.body] + ', avec les planètes du système solaire en orbite autour'}. C’est déjà fait : réponds au reste de la demande.` : 'Les planètes viennent de disparaître de l’écran, la sphère d’énergie est revenue. C’est déjà fait : réponds au reste de la demande.');
+  return { FLEET, things, display, turn, order, run, note, load, go, visit, dive, closest, landAt: (lon, lat) => countryAt(lon, lat, true)?.k || '' };
 })();
 if (typeof module !== 'undefined') module.exports = scene;

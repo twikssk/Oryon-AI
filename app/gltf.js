@@ -22,7 +22,7 @@ const gltf = (() => {
     const isDoor = (n) => { const t = String(n || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return /(?:^|[^a-z])(?:doors?|portes?|portieres?|tur|puerta|porta)(?![a-z])|(?:^|[^a-z])door/.test(t) && !/sill|frame|jamb|seuil|cadre|doors(?![a-z])|portes(?![a-z])|portieres(?![a-z])/.test(t); };
     const world = {}, order = [], part = {}, walk = (i, up, door) => { if (world[i]) return; world[i] = mul(up, local(j.nodes[i])); order.push(i); door ??= isDoor(j.nodes[i].name) ? i : null; part[i] = door; for (const c of j.nodes[i].children || []) walk(c, world[i], door); };
     const roots = j.scenes?.[j.scene || 0]?.nodes || (j.nodes || []).map((_, i) => i); for (const r of roots) walk(r, ONE, null);
-    const groups = new Map(), box = [1e30, 1e30, 1e30, -1e30, -1e30, -1e30]; let tris = 0;
+    const groups = new Map(), box = [1e30, 1e30, 1e30, -1e30, -1e30, -1e30]; let tris = 0; const all = [];
     for (const i of order) {
       const node = j.nodes[i]; if (node.mesh == null) continue; const skin = node.skin != null && j.skins[node.skin], bind = skin && (skin.inverseBindMatrices != null ? read(skin.inverseBindMatrices) : null), joints = skin && skin.joints.map((k, q) => mul(world[k] || ONE, bind ? [...bind.subarray(q * 16, q * 16 + 16)] : ONE));
       for (const p of j.meshes[node.mesh].primitives) {
@@ -44,9 +44,16 @@ const gltf = (() => {
           for (let e = 0; e < 4; e++) V[o + 10 + e] = C && e < cw ? C[k * cw + e] : 1;
         }
         if (!N) { for (let k = 0; k < I.length; k += 3) { const [a, b, c] = [I[k] * 14, I[k + 1] * 14, I[k + 2] * 14], u = [0, 1, 2].map((e) => V[b + e] - V[a + e]), v = [0, 1, 2].map((e) => V[c + e] - V[a + e]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const s of [a, b, c]) for (let e = 0; e < 3; e++) V[s + 3 + e] += m[e]; } }
-        g.parts.push([V, I]); g.verts += V.length; g.inds += I.length;
+        const b = [1e30, 1e30, 1e30, -1e30, -1e30, -1e30]; for (let k = 0; k < V.length; k += 14) for (let e = 0; e < 3; e++) { b[e] = Math.min(b[e], V[k + e]); b[e + 3] = Math.max(b[e + 3], V[k + e]); }
+        g.parts.push([V, I]); all.push({ g, part: g.parts.at(-1), b, name: `${node.name || ''} ${j.meshes[node.mesh].name || ''} ${j.materials?.[p.material]?.name || ''}` });
       }
     }
+    // Le décor posé avec la voiture (sol, tapis, fausse ombre) fausserait sa taille : on l'enlève.
+    const span = (l) => l.reduce((o, { b }) => o.map((v, e) => (e < 3 ? Math.min(v, b[e]) : Math.max(v, b[e]))), [1e30, 1e30, 1e30, -1e30, -1e30, -1e30]);
+    const low = (q) => q.b[5] - q.b[2] < Math.min(q.b[3] - q.b[0], q.b[4] - q.b[1]) * 0.03 && q.b[2] - box[2] < (box[5] - box[2]) * 0.12, solidBox = span(all.filter((q) => !low(q))), over = ({ b }) => { const x = (solidBox[3] - solidBox[0]) * 0.04, y = (solidBox[4] - solidBox[1]) * 0.04; return b[0] < solidBox[0] - x || b[3] > solidBox[3] + x || b[1] < solidBox[1] - y || b[4] > solidBox[4] + y; };
+    const ground = all.filter((q) => low(q) && (over(q) || /floor|ground|carpet|shadow|stage|podium|(?:^|[^a-z])(?:sol|tapis|ombre)(?![a-z])/i.test(q.name)));
+    if (ground.length && ground.length < all.length) { const rest = all.filter((q) => !ground.includes(q)), k = span(rest); if (k[5] - k[2] > (k[3] - k[0]) * 0.1) { box.splice(0, 6, ...k); for (const { g, part } of ground) { g.parts.splice(g.parts.indexOf(part), 1); tris -= part[1].length / 3; } } }
+    for (const [id, g] of groups) { if (!g.parts.length) { groups.delete(id); continue; } g.verts = g.parts.reduce((n, q) => n + q[0].length, 0); g.inds = g.parts.reduce((n, q) => n + q[1].length, 0); }
     if (!tris) throw new Error('Il n’y a rien à afficher dans ce fichier.');
     const size = [0, 1, 2].map((e) => box[e + 3] - box[e]), s = 4.6 / Math.max(size[0], size[1], size[2] * 1.75, 1e-9), mid = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]], used = new Map(), out = [];
     const tex = (t, srgb) => { if (!t) return null; const q = j.textures[t.index], src = q.source ?? q.extensions?.EXT_texture_webp?.source; if (src == null) return null; const key = src + (srgb ? 's' : 'l'), xf = t.extensions?.KHR_texture_transform || {}; if (!used.has(key)) used.set(key, { src, srgb, wrap: j.samplers?.[q.sampler] || {} }); return { key, uv: xf.texCoord ?? t.texCoord ?? 0, off: xf.offset || [0, 0], scale: xf.scale || [1, 1], rot: xf.rotation || 0 }; };
@@ -58,6 +65,10 @@ const gltf = (() => {
       out.push({ mat: g.mat, door: g.door, data, idx, area, name: M.name || '', color, metal: old ? 0 : r.metallicFactor ?? 1, rough: old ? 1 - (old.glossinessFactor ?? 1) : r.roughnessFactor ?? 1, coat: E.KHR_materials_clearcoat?.clearcoatFactor || 0, glow: (M.emissiveFactor || [0, 0, 0]).map((v) => v * (E.KHR_materials_emissive_strength?.emissiveStrength || 1)),
         base: tex(old ? old.diffuseTexture : r.baseColorTexture, true), mr: tex(r.metallicRoughnessTexture), bump: tex(M.normalTexture), deep: M.normalTexture?.scale ?? 1, lit: tex(M.emissiveTexture, true), ao: tex(M.occlusionTexture), blend: M.alphaMode === 'BLEND' || clear > 0.05, cut: M.alphaMode === 'MASK' ? M.alphaCutoff ?? 0.5 : 0, clear, unlit: !!E.KHR_materials_unlit });
     }
+    // Voiture posée à l'envers : les rétroviseurs sont toujours à l'avant de l'habitacle. S'ils sont derrière, on retourne tout.
+    if (size[0] >= size[1]) { const H = size[2] * s, side = [0, 0]; let far = 0, up = [1e9, -1e9]; for (const g of out) for (let k = 0; k < g.data.length; k += 14) { const x = g.data[k], y = Math.abs(g.data[k + 1]), z = g.data[k + 2]; if (z > H * 0.88 && z < H * 0.985) up = [Math.min(up[0], x), Math.max(up[1], x)]; if (z > H * 0.52 && z < H * 0.82 && y > far) far = y; }
+      for (const g of out) for (let k = 0; k < g.data.length; k += 14) if (g.data[k + 2] > H * 0.52 && g.data[k + 2] < H * 0.82 && Math.abs(g.data[k + 1]) > far - 0.05) { side[0] += g.data[k]; side[1]++; }
+      if (side[1] && side[0] / side[1] < up[0]) for (const g of out) for (let k = 0; k < g.data.length; k += 14) for (const e of [0, 1, 3, 4]) g.data[k + e] = -g.data[k + e]; }
     // Charnières : bord avant de chaque porte. Les morceaux d'une même porte (poignée, vitre…) sont réunis.
     let doors = []; for (const g of out) if (g.door != null) { let d = doors.find((q) => q.ids.includes(g.door)); if (!d) doors.push(d = { ids: [g.door], x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }); for (let k = 0; k < g.data.length; k += 14) { d.x0 = Math.min(d.x0, g.data[k]); d.x1 = Math.max(d.x1, g.data[k]); d.y0 = Math.min(d.y0, g.data[k + 1]); d.y1 = Math.max(d.y1, g.data[k + 1]); } }
     doors = doors.filter((d) => d.y0 * d.y1 > 0 || Math.abs(d.y0 + d.y1) > size[1] * s * 0.3).sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)); // une pièce qui traverse la voiture n'est pas une porte
@@ -70,11 +81,16 @@ const gltf = (() => {
     }
     // La peinture : la matière qui en porte le nom, sinon la grande surface unie la plus colorée. Elle donne aussi la couleur de l'aura.
     const shade = (g) => g.color.slice(0, 3).map((v, e) => v * (mean[g.base?.key]?.[e] ?? 1)), sat = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) + 0.02), solid = out.filter((g) => !g.blend);
-    const paint = solid.filter((g) => /paint|peinture|carroser|lack|bodycolou?r/i.test(g.name)).sort((a, b) => b.area - a.area)[0] || solid.filter((g) => !g.base).sort((a, b) => b.area * (0.15 + sat(shade(b))) - a.area * (0.15 + sat(shade(a))))[0];
+    // Sans nom clair : la matière qu'on voit le plus de côté et de dessus, hors roues et vitres
+    const seen = () => {
+      const B = 96, top = new Map(), hit = (key, d, g) => { const o = top.get(key); if (!o || d > o[0]) top.set(key, [d, g]); }; for (const g of out) { const D = g.data; for (let k = 0; k < g.idx.length; k += 3) { const [a, b, c] = [g.idx[k] * 14, g.idx[k + 1] * 14, g.idx[k + 2] * 14], n = Math.min(12, 1 + Math.ceil(Math.max(Math.hypot(D[a] - D[b], D[a + 1] - D[b + 1], D[a + 2] - D[b + 2]), Math.hypot(D[a] - D[c], D[a + 1] - D[c + 1], D[a + 2] - D[c + 2])) * B / 4.6)); for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) { const p = u / n, q = v / n, r = 1 - p - q, x = D[a] * r + D[b] * p + D[c] * q, y = D[a + 1] * r + D[b + 1] * p + D[c + 1] * q, z = D[a + 2] * r + D[b + 2] * p + D[c + 2] * q, X = Math.round(x * B / 4.6), Z = Math.round(z * B / 4.6); hit((y > 0 ? 'g' : 'd') + X + ',' + Z, Math.abs(y), g); hit('h' + X + ',' + Math.round(y * B / 4.6), z, g); } } }
+      const sum = new Map(); for (const [, g] of top.values()) if (!g.blend && !/rim|wheel|tire|tyre|jante|pneu|glass|interior|seat|chassis_?b/i.test(g.name)) sum.set(g, (sum.get(g) || 0) + 1); return [...sum].sort((a, b) => b[1] * (0.6 + sat(shade(b[0]))) - a[1] * (0.6 + sat(shade(a[0]))))[0]?.[0];
+    };
+    const paint = solid.filter((g) => /p+a+i+n+t|peinture|carroser|(?:^|[^b])lack|body.?colou?r/i.test(g.name) && !/rim|wheel|cal+iper|interior/i.test(g.name)).sort((a, b) => b.area - a.area)[0] || (tris < 1.2e6 && seen()) || solid.filter((g) => !g.base).sort((a, b) => b.area * (0.15 + sat(shade(b))) - a.area * (0.15 + sat(shade(a))))[0];
     const main = paint || solid.sort((a, b) => b.area * (0.15 + sat(shade(b))) - a.area * (0.15 + sat(shade(a))))[0] || out[0], c = shade(main), top = Math.max(...c, 0.001), tint = sat(c) > 0.25 && top > 0.004 ? '#' + c.map((v) => Math.round(Math.sqrt(v / top) * 240).toString(16).padStart(2, '0')).join('') : '#86a3c4';
     if (paint) for (const g of out) if (g.mat === paint.mat) g.paint = true; const [cL, cW, cH] = size.map((v) => v * s); let found = null, wheels = [], pieces = [];
     for (const g of out) { const c = g.color.slice(0, 3).map((v, e) => v * (mean[g.base?.key]?.[e] ?? 1)); g.ref = Math.max(0.012, c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1); }
-    if (tris < 1.2e6) try { const cache = new Map(out.map((g) => [g, carParts.islands(g)])); if (Math.max(...size) === size[0]) wheels = carParts.wheels(out, cache, cL, cH); for (const g of out) if (!cache.has(g)) cache.set(g, []); if (paint && !whole.length) found = autoDoors(out, paint, cL, cH, cache); } catch (e) { console.error('pièces', e); }
+    if (tris < 1.2e6) try { const cache = new Map(out.map((g) => [g, carParts.islands(g)])); if (Math.max(...size) === size[0]) wheels = carParts.wheels(out, cache, cL, cH); for (const g of out) if (!cache.has(g)) cache.set(g, []); if (paint && !whole.length) found = autoDoors(out, paint, cL, cH, cache, wheels); } catch (e) { console.error('pièces', e); }
     const gates = found?.length ? found : whole.map((d) => ({ ids: d.ids, side: d.side, x: d.x1, y: d.side > 0 ? d.y1 : d.y0 })); if (tris < 1.2e6) carParts.split(out, gates, cL, cW, cH); pieces = carParts.name(out); out.sort((a, b) => a.blend - b.blend);
     return { c: { L: size[0] * s, W: size[1] * s, H: size[2] * s, color: null }, model: true, groups: out, images, tint, paintable: !!paint, doors: gates, wheels, pieces, tris };
   }

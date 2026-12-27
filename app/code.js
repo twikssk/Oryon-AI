@@ -245,16 +245,26 @@ globalThis.coder = (() => {
   }
 
   // ---------- le code devient un fichier, sans rien demander ----------
+  // Avant d'enregistrer : vérifier, et corriger s'il y a des erreurs
+  async function mend(chat, m, text, target, { isNew, f, all: sent }, paint) {
+    if (creer.asks(text)) return; let files = [], code = ''; const fit = (t, like) => (like.endsWith('\n') || !like ? t : t.replace(/\n$/, ''));
+    if (target && f && f.path === target.path) { code = creer.mainFor(m.content, f.path); if (!code || (!target.sel && sent.length > 120 && code.length < sent.length * 0.5)) return; files = [{ name: f.path, text: target.sel ? sent.slice(0, target.from) + fit(code, target.sel) + sent.slice(target.from + target.sel.length) : fit(code, sent) }]; }
+    else if (!target && (isNew || !chat.messages.some((x) => x.made))) files = creer.parse(m.content, isNew ? text : chat.title).map(({ name, text: t }) => ({ name, text: t })); if (!files.length) return;
+    let exist = []; if (target && folder) { const dir = dirname(f.path), l = await api.code('list', dir); if (l.ok) exist = (l.ok.items || l.ok).map((x) => x.path); }
+    const id = crypto.randomUUID(); busy = { id, on(x) { if (x.type === 'step') { m.note = x.data; paint(); } } }; m.note = 'Je vérifie le code…'; paint(); redraw(); orb.set({ mode: 'think' });
+    const r = await api.soin({ id, model: settings.model, question: text, files, exist, ...(target && { old: sent }) }).catch(() => null); busy = null; m.note = ''; orb.set({ mode: 'idle' }); if (!r || r.state === 'non') return; const { files: done, ...rest } = r; m.check = rest;
+    if (done) { m.fixed = {}; for (const x of done) { const old = files.find((y) => y.name === x.name); if (!old || old.text === x.text) continue; m.fixed[x.name] = x.text; if (!target?.sel) m.content = creer.swap(m.content, target ? code : old.text, x.text); } }
+  }
   async function deliver(chat, m, text, target, { isNew, root, f, all: sent }) {
     if (creer.asks(text)) return; const here = chat === cur;
     if (target && f && f.path === target.path) { // le fichier ouvert est modifié directement, avec un bouton pour revenir en arrière
       const old = f.state.doc.toString(), code = creer.mainFor(m.content, f.path); if (!code || !here || open.get(f.path) !== f || old !== sent || (active === f && !ghost && cm.pending(view)?.length)) return; const fit = (t, like) => (like.endsWith('\n') || !like ? t : t.replace(/\n$/, ''));
       if (!target.sel && old.length > 120 && code.length < old.length * 0.5) return msg('Oryon n’a donné qu’un morceau du code : je n’ai pas touché à ton fichier. « Insérer » le place au curseur.');
-      const next = target.sel ? old.slice(0, target.from) + fit(code, target.sel) + old.slice(target.from + target.sel.length) : fit(code, old); if (next === old) return;
+      const own = target.sel ? old.slice(0, target.from) + fit(code, target.sel) + old.slice(target.from + target.sel.length) : fit(code, old), next = m.fixed?.[f.path] ?? own; if (next === old) return;
       const w = await api.code('write', { path: f.path, text: next, enc: f.enc, bom: f.bom, crlf: f.crlf, mtime: f.mtime }); if (w.error || w.ok.conflict) return msg(w.error || 'Ce fichier a été modifié par un autre programme : je n’y ai pas touché.');
       f.state = make(next, f.path); f.saved = f.state.doc; f.mtime = w.ok.mtime; f.enc = w.ok.enc; if (!ghost && active === f) { view.setState(f.state); drawTabs(); } m.before = old; m.made = { root: folder.root, dir: folder.name, files: [f.path], changed: true }; if (/\.[cm]?js$/i.test(f.path)) await follow(m, f.path, next); return;
     }
-    if (target || !(isNew || !chat.messages.some((x) => x.made))) return; const list = creer.parse(m.content, isNew ? text : chat.title); if (!list.length) return;
+    if (target || !(isNew || !chat.messages.some((x) => x.made))) return; const list = creer.parse(m.content, isNew ? text : chat.title); if (!list.length) return; for (const x of list) if (m.fixed?.[x.name] && !x.extra) x.text = m.fixed[x.name];
     const k = await api.code('make', { root, files: list, group: creer.slug(isNew ? text : chat.title) }); if (k.error) { m.error = `Le fichier n’a pas pu être créé : ${k.error}`; return; } m.made = { ...k.ok, ...(list.next && { next: list.next }) }; const show1 = k.ok.files.filter((_, i) => !list[i]?.extra); chat.root ||= k.ok.root; chat.dir ||= k.ok.dir;
     if (!here || chat !== cur) { chat.files = [...new Set([...(chat.files || []), ...show1])]; chat.file = k.ok.files[0]; return; }
     if (folder?.root !== k.ok.root) { if ([...open.values()].some(dirty)) return; const g = await api.code('goto', k.ok.root); if (g.error) return; folder = g.ok; open.clear(); expanded.clear(); active = null; }
@@ -320,7 +330,7 @@ globalThis.coder = (() => {
     const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) { if (ghost) ghost.off = true; return; } if (busy && !creer.asks(text)) write(reply.content, isNew ? text : chat.title || text, target, f); bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
     paint(); box.scrollTop = box.scrollHeight;
     const id = crypto.randomUUID(), asked = settings.model;
-    busy = { id, on(m) { if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
+    busy = { id, on(m) { if (m.type === 'step') { reply.note = m.data; paint(); } if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
     redraw();
     orb.set({ mode: 'think' }); // la sphère s'active pendant qu'il écrit
     const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true });
@@ -331,7 +341,7 @@ globalThis.coder = (() => {
     else if (r.cut) reply.error = 'La réponse a été coupée car trop longue. Sélectionne une partie du fichier et redemande.';
     else if (!reply.content) reply.error = 'Réponse vide. Reformule ou réessaie.';
     if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
-    if (r.ok && !r.stopped && !r.cut && reply.content) await deliver(chat, reply, text, target, { isNew, root: chat.root || from, f, all }); endWrite();
+    if (r.ok && !r.stopped && !r.cut && reply.content) { const o = { isNew, root: chat.root || from, f, all }; await mend(chat, reply, text, target, o, paint); if (!reply.check?.keep) await deliver(chat, reply, text, target, o); delete reply.fixed; } endWrite();
     const here = live?.node || node; live = null; if (chat === cur) { const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 160; bubble(here, reply, target); if (stick) box.scrollTop = box.scrollHeight; } chat.at = Date.now(); if (sessions.includes(chat)) store(); redraw();
   }
 

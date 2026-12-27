@@ -1,7 +1,7 @@
 // Monuments modélisés à la main (en mètres), posés à la place des blocs grossiers de la carte 3D.
 // Repère : x à droite, y vers le fond, z vers le haut ; la façade regarde vers -y. « face » : direction que regarde la façade (0 = nord, 90 = est).
 const monuments = (() => {
-  const STONE = [1, 0.80, 0.50], LIGHT = [1, 0.90, 0.68], DARK = [0.30, 0.20, 0.11], ROOF = [0.42, 0.55, 0.66], GOLD = [1, 0.72, 0.22], IRON = [0.86, 0.56, 0.30], WHITE = [0.96, 0.96, 0.92], GREEN = [0.45, 0.80, 0.70], RED = [0.93, 0.36, 0.24], SAND = [0.95, 0.76, 0.46];
+  const STONE = [0.86, 0.78, 0.63], LIGHT = [0.93, 0.88, 0.77], DARK = [0.24, 0.20, 0.17], ROOF = [0.42, 0.47, 0.52], GOLD = [0.87, 0.67, 0.24], IRON = [0.56, 0.43, 0.31], WHITE = [0.95, 0.94, 0.90], GREEN = [0.47, 0.66, 0.57], RED = [0.76, 0.30, 0.20], SAND = [0.86, 0.73, 0.53];
   const { sin, cos, PI, hypot, max, min, abs } = Math, TAU = PI * 2;
 
   function builder() {
@@ -270,7 +270,7 @@ const monuments = (() => {
 layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec3 k;uniform mat4 m;uniform float grow,spin;uniform float tall;out vec3 vk;
 void main(){float c=cos(spin),s=sin(spin);vec3 w=vec3(c*n.x-s*n.y,s*n.x+c*n.y,n.z);
 float sun=max(0.,dot(w,normalize(vec3(-.45,-.62,.64)))),sky=.5+.5*w.z,back=max(0.,dot(w,normalize(vec3(.7,.5,.1))));
-vk=k*(.27+.70*sun+.20*sky)+vec3(.10,.24,.42)*back*.55+k*.16*clamp(p.z/tall,0.,1.);gl_Position=m*vec4(p.xy,p.z*grow,1);}`;
+vk=k*(.27+.70*sun+.20*sky)+vec3(.20,.21,.24)*back*.4+k*.16*clamp(p.z/tall,0.,1.);gl_Position=m*vec4(p.xy,p.z*grow,1);}`;
   const FS = `#version 300 es
 precision mediump float;in vec3 vk;out vec4 o;void main(){o=vec4(min(vk,vec3(1)),1);}`;
   function shader(gl) {

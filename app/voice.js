@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Processus vocal : écoute (Silero + Whisper turbo) et parole (Supertonic 3 + voix Piper), en local.
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), dire = require('./dire');
 if (process.env.TWIKS_MODULES) module.paths.push(process.env.TWIKS_MODULES);
 const sherpa = require('sherpa-onnx-node');
 const { detectAll } = require('tinyld');
@@ -87,6 +87,7 @@ let quiet = 0; // les phrases demandées avant ce numéro ne servent plus
 async function speak({ id, text, lang, other, sid, fr, force }) {
   if (id <= quiet) return post('audio', { id, error: 'coupé' });
   lang = force || langOf(text, lang || main || 'fr', other); // force : langue imposée par les boutons d'essai
+  if (lang === 'fr') text = dire(text);
   let why = '';
   const pick = frVoice(fr); if (lang === 'fr' && pick.own) sid = pick.n;
   let native = lang === 'fr' && pick.model ? 'fr_FR-' + pick.model : PIPER[lang], a;
@@ -98,7 +99,7 @@ async function speak({ id, text, lang, other, sid, fr, force }) {
     a = { samples: s, sampleRate: a.sampleRate };
   } else if (MAIN.has(lang)) {
     await loadTts();
-    const read = lang === 'fr' ? text.replace(/(?<=\p{L})-(?=\p{L})/gu, ' ') : text; // ce moteur trébuche sur « dix-huit »
+    const read = lang === 'fr' ? dire.oreille(text) : text; // ce moteur trébuche sur « dix-huit »
     a = await tts.generateAsync({ text: read, enableExternalBuffer: false, generationConfig: { sid, speed: 1, numSteps: 8, extra: { lang } } });
   } else return post('audio', { id, lang });
   post('audio', { id, lang, samples: a.samples, rate: a.sampleRate, why });
@@ -111,10 +112,10 @@ let spotter, ear, asleep = false, called = -1, earAge = 0;
 async function loadEar() {
   if (spotter) return;
   const d = await get('kws-models', KWS, 'Préparation de « OK Oryon »'), f = (n) => path.join(d, n + '-epoch-13-avg-2-chunk-16-left-64');
-  const ok = ['OW1 K EY1', 'AO1 K EY1', 'OW0 K EY1', 'OW2 K EY1', 'AO0 K EY1', 'OW1 K EH1', 'AO1 K EH1', 'AH0 K EY1', 'OW1 K IY1', 'OW1 G EY1', 'AO1 K AE1', 'UH1 K EY1'];
-  const name = ['AO1 R IY0 AO1 N', 'AO0 R IY0 OW1', 'AO1 R Y AO1 N', 'AO1 R IY0 AH0 N', 'OW0 R AY1 AH0 N', 'AO1 R Y OW1', 'OW0 R IY0 AO1 N', 'AO1 R IY0 AO1 NG'];
+  const ok = ['OW1 K EY1', 'AO1 K EY1', 'OW0 K EY1', 'OW2 K EY1', 'AO0 K EY1', 'OW1 K EH1', 'AO1 K EH1', 'AH0 K EY1', 'OW1 K IY1', 'OW1 G EY1', 'AO1 K AE1', 'UH1 K EY1', 'AO0 K EH1', 'OW0 K EH1', 'AO1 K EY0', 'OW1 K EY0', 'AA1 K EY1', 'AO1 K IY1', 'OW1 T EY1', 'AO1 G EY1'];
+  const name = ['AO1 R IY0 AO1 N', 'AO0 R IY0 OW1', 'AO1 R Y AO1 N', 'AO1 R IY0 AH0 N', 'OW0 R AY1 AH0 N', 'AO1 R Y OW1', 'OW0 R IY0 AO1 N', 'AO1 R IY0 AO1 NG', 'AO1 R Y AO1 NG', 'AO1 R IY1 OW1', 'OW1 R IY1 AO1 N', 'AO1 L IY0 AO1 N'];
   const list = path.join(dir, 'ok-oryon.txt');
-  fs.writeFileSync(list, [...ok.map((o) => o + ' @OK'), ...ok.slice(0, 3).flatMap((o) => name.map((n) => `${o} ${n} @OK_ORYON`))].join('\n') + '\n');
+  fs.writeFileSync(list, [...ok.map((o) => o + ' @OK'), ...ok.slice(0, 3).flatMap((o) => name.map((n) => `${o} ${n} @OK_ORYON`)), ...name.map((n) => n + ' @ORYON')].join('\n') + '\n');
   spotter = new sherpa.KeywordSpotter({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: f('encoder') + '.int8.onnx', decoder: f('decoder') + '.onnx', joiner: f('joiner') + '.int8.onnx' }, tokens: path.join(d, 'tokens.txt'), numThreads: 1, provider: 'cpu' }, maxActivePaths: 6, numTrailingBlanks: 0, keywordsScore: 4, keywordsThreshold: 0.005, keywordsFile: list });
 }
 function spot(samples) {
@@ -127,9 +128,16 @@ function spot(samples) {
 const plainText = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const CALL = /^.{0,8}?(?:h?ok(?:e|ay|ai|ey)?|(?:au|o|h?o)c?qu?(?:ai|e|et|ei)?|okt?|aupied|aucoeu|aucu)(?:h?or|aur|eur|r)(?:i[aeou]|y[aou]|illon|gion|jon)/;
 // Sépare l'appel de la suite : « OK Oryon, quelle heure est-il ? » → « quelle heure est-il ? ». null : ce n'était pas un appel.
-function afterCall(text) {
+const flatCall = (t) => plainText(t).replace(/eau|au|ho/g, 'o').replace(/qu|c|q/g, 'k').replace(/y/g, 'i').replace(/(.)\1+/g, '$1'), NAMES = ['okorion', 'okeorion', 'okorian', 'okeorian', 'okaiorion', 'okorien', 'okeorio'];
+const far = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = r; } return p[b.length]; };
+let own = [], teaching = false; // own : comment le micro écrit « OK Oryon » dit par la personne, appris dans les réglages
+const looks = (t, room) => { const f = flatCall(t); if (f.length >= 4 && own.some((n) => far(f, n) <= (n.length > 6 ? 1 : 0))) return true; return f.length >= 5 && f.length <= 12 && /[rl]i|ri|or/.test(f.slice(2)) && Math.min(...NAMES.map((n) => far(f, n))) <= room; };
+// « Au tel Orion », « au Kéorium », « Ok, oriem » : le nom mal écrit compte aussi. room : combien de lettres d'écart
+function afterCall(text, room = 0) {
   const words = text.trim().split(/\s+/);
   for (let i = 1; i <= Math.min(words.length, 6); i++) if (CALL.test(plainText(words.slice(0, i).join(' ')))) return words.slice(i).join(' ').replace(/^[^\p{L}\p{N}]+/u, '').replace(/^A\.?I\.?\b[\s,.!]*/, '');
+  if (room) for (let i = 1; i <= Math.min(words.length, 4); i++) if (/^(?:d|l)?(?:orion|oryon|orillon|aurion)s?$/.test(plainText(words[i - 1])) && !/(?:constellation|ceinture|nebuleuse)/.test(plainText(text))) return words.slice(i).join(' ').replace(/^[^\p{L}\p{N}]+/u, '');
+  if (room) for (let i = 1; i <= Math.min(words.length, 4); i++) if (looks(words.slice(0, i).join(' '), room) && !(i < words.length && looks(words.slice(0, i + 1).join(' '), room) && far(flatCall(words.slice(0, i + 1).join(' ')), 'okorion') < far(flatCall(words.slice(0, i).join(' ')), 'okorion'))) return words.slice(i).join(' ').replace(/^[^\p{L}\p{N}]+/u, '');
   return null;
 }
 
@@ -156,9 +164,11 @@ async function pcm(chunk) {
     const seg = vad.front(false); vad.pop();
     const samples = replay(seg.start - 6400, seg.start + seg.samples.length + 4000);
     if (asleep) {
-      const mine = called >= seg.start - 8000; called = -1;
-      if (!mine) continue;
-      const h = await hear(samples, main), rest = JUNK.test(h.text) ? null : afterCall(h.text);
+      // Le détecteur a entendu quelque chose : on vérifie. Sinon, une phrase courte est quand même vérifiée de temps en temps, car il rate les voix qui articulent peu. Le texte est oublié aussitôt si ce n'était pas un appel.
+      const mine = called >= seg.start - 8000, size = seg.samples.length; called = -1;
+      if (!mine && (size > 16000 * 4.5 || size < 16000 * 0.35 || Date.now() - peeked < 2500)) continue; if (!mine) peeked = Date.now();
+      const ok = (t) => (JUNK.test(t) ? null : afterCall(t, mine ? 2 : 1)); let h = await hear(samples, main), rest = ok(h.text);
+      if (rest == null && mine && size < 16000 * 6) for (const y of [loud(crisp(samples, 3)), loud(slow(samples, 0.87))]) { h = await hear(y, main); if ((rest = ok(h.text)) != null) break; }
       if (rest == null) { post('nocall', {}); continue; }
       asleep = false; lastLang = h.lang; pause({ from: seg.start, to: seg.start + seg.samples.length, text: rest, lang: h.lang, wake: true }); continue;
     }
@@ -166,7 +176,7 @@ async function pcm(chunk) {
     const to = seg.start + seg.samples.length; if (part && to - part.from > 16000 * 26) say(); // trop long pour être repris d'un bloc
     const before = part; part = null; let { text, lang } = before && !before.wake ? await listenTo(replay(before.from - 6400, to + 4000), to - before.from) : await listenTo(samples, seg.samples.length);
     if (before && JUNK.test(text)) ({ text, lang } = before);
-    lastLang = lang; const rest = afterCall(text); if (rest != null) text = rest;
+    lastLang = lang; const rest = teaching ? null : afterCall(text); if (rest != null) text = rest;
     if (before?.wake) text = `${before.text} ${text}`.trim(); // la suite d'un « OK Oryon… »
     pause({ from: before ? before.from : seg.start, to, text, lang, wake: before?.wake, called: rest != null || before?.called });
   }
@@ -180,11 +190,16 @@ async function listenTo(samples, length) {
 }
 // Une hésitation n'est pas une fin de phrase. Si le texte reste en suspens (« je voudrais… », « et »), on attend la suite ;
 // si la personne a déjà repris la parole pendant la transcription, les deux morceaux sont réécoutés ensemble.
-let part = null;
+let part = null, clip = null, peeked = 0;
+// Réécoute de la dernière phrase quand la commande n'a pas été comprise : ralentie, puis avec les aigus remontés (une voix étouffée ou qui articule peu)
+const loud = (x) => { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p ? x.map((v) => v * 0.9 / p) : x; };
+const slow = (x, r) => { const o = new Float32Array(Math.floor(x.length / r)); for (let i = 0; i < o.length; i++) { const p = i * r, k = p | 0; o[i] = (x[k] || 0) * (1 - p + k) + (x[k + 1] || 0) * (p - k); } return o; };
+const crisp = (x, k) => { const a = 1 - Math.exp(-2 * Math.PI * 1000 / 16000); let y = 0, z = 0; return x.map((v) => { y += a * (v - y); z += a * (y - z); return v + k * (v - z); }); };
+async function relisten() { const x = clip; if (!x || !asr) return post('again', { texts: [] }); const texts = []; for (const y of [loud(slow(x, 0.87)), loud(crisp(x, 3))]) { const t = once(await hear(y, main || 'fr')).text; if (t && !JUNK.test(t)) texts.push(t); } post('again', { texts }); }
 const OPEN = /(?:[,:;…-]|\.\.\.|(?:^|[\s'’])(?:et|ou|mais|donc|or|car|de|du|des|d|le|la|les|l|un|une|a|à|au|aux|pour|par|avec|sans|que|qu|qui|dont|si|comme|quand|parce|dans|sur|sous|en|vers|chez|entre|je|j|tu|il|elle|on|nous|ils|elles|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cet|cette|ces|est-ce|euh|heu|hum|genre|alors|très|plus|me|m|te|t|se|s|ne|n|and|or|but|the|a|an|to|of|for|with|my|your|is|are)[.…]*|(?:^|[\s'’-])(?:dire|dises|faire|fasses|fais|donne|donner|donnes|explique|expliquer|expliques|montre|montrer|montres|mets|mettre|mettes|ouvre|ouvrir|ouvres|lance|lancer|lances|cherche|chercher|trouve|trouver|raconte|raconter|écris|écrire|crée|créer|voudrais|aimerais|veux|peux|pourrais|sais|dis-moi|tell me)[ ?.…]*)$/i;
 function pause(p) { part = { ...p, until: OPEN.test(p.text.trim()) ? p.to + 16000 * 2.2 : 0 }; queue = queue.then(() => { if (part && !talking && fed >= part.until) say(); }); }
 function say() {
-  const { text, lang, wake, called: name } = part; part = null; const ok = /[\p{L}\p{N}]/u.test(text) && !JUNK.test(text) ? text : '';
+  const { text, lang, wake, called: name } = part; clip = part.to - part.from < 16000 * 6 ? replay(part.from - 6400, part.to + 4000) : null; part = null; const ok = /[\p{L}\p{N}]/u.test(text) && !JUNK.test(text) ? text : '';
   wake ? post('wake', { text: ok, lang }) : post('heard', { text: ok, lang, called: !!name });
 }
 
@@ -192,6 +207,9 @@ let queue = Promise.resolve(), mouth = Promise.resolve(); // deux files : il con
 port.on('message', ({ data: m }) => {
   if (m.type === 'pcm') queue = queue.then(() => pcm(m.samples)).catch((e) => post('error', { message: e.message }));
   else if (m.type === 'reset') queue = queue.then(() => { vad?.reset(); vad?.clear(); fed = 0; called = -1; pending = new Float32Array(0); talking = false; part = null; });
+  else if (m.type === 'names') own = (m.list || []).map(flatCall).filter((x) => x.length >= 4);
+  else if (m.type === 'teaching') teaching = !!m.on;
+  else if (m.type === 'again') queue = queue.then(relisten).catch((e) => { console.error(e); post('again', { texts: [] }); });
   else if (m.type === 'sleep') queue = queue.then(() => { asleep = m.on; called = -1; ear = null; if (m.on) part = null; });
   else if (m.type === 'ear') (ready || Promise.reject(new Error('moteur vocal absent'))).then(loadEar).then(() => post('ear', {}), (e) => { console.error(e); post('ear', { error: e.message }); });
   else if (m.type === 'got') got(m);

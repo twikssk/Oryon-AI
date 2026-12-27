@@ -33,11 +33,48 @@ globalThis.synonymes = (() => {
   function variants(text) {
     let n = flat(text); if (!n || n.length > 110) return []; for (const [r, to] of WORDS) n = n.replace(r, to); n = n.replace(FILL, ' ').replace(/ +/g, ' ').trim(); const bare = n.replace(ASK, '').replace(/^(?:(?:ok|bon|allez|alors|et|dis|vas y|go|puis|aussi|la) )+/, '').trim(), out = [];
     const add = (t) => { t = t.replace(/ +/g, ' ').trim(); if (t && t !== flat(text) && !out.includes(t)) out.push(t); }; for (const [r, to] of TALK) if (r.test(bare)) add(to); if (QUESTION.test(n)) return out;
-    add(n); add(bare); for (const [r, to] of SENSE) { const m = bare.match(r); if (!m) continue; const rest = bare.slice(m[0].length).trim(); for (const t of to) if (rest || /^(?:de)?zoome$/.test(t)) add(`${t} ${rest}`); break; }
+    if (HEARD.test(bare)) add(bare.replace(HEARD, 'montre moi ')); add(n); add(bare); for (const [r, to] of SENSE) { const m = bare.match(r); if (!m) continue; const rest = bare.slice(m[0].length).trim(); for (const t of to) if (rest || /^(?:de)?zoome$/.test(t)) add(`${t} ${rest}`); break; }
     return out.slice(0, 9);
   }
+  // ---------- voitures ----------
+  // Le micro écrit les marques comme il les entend : « Koenigseggie », « Bugati », « Mais moi une Ferrari » (« mets-moi »). On retrouve la vraie.
+  const HEARD = /^(?:mais|mes|mai|met|mets|mettre|maitre|metre|mets toi|mon|mont|monte|montes|monter|montrer|montrez|montres|montre|montra|m aime|m aimes|aimes|remets|remet) (?:moi|mois|nous|en)(?: voir)? (?=(?:un|une|la|le|les|l|ma|mon|cette|des) )/;
+  const MARKS = 'audi bmw mercedes porsche volkswagen renault peugeot citroen ferrari lamborghini mclaren bugatti pagani koenigsegg toyota nissan honda mazda subaru mitsubishi suzuki lexus ford dodge chevrolet cadillac jeep chrysler pontiac tesla rimac fiat abarth lancia maserati skoda opel volvo kia hyundai dacia bentley hummer alfa aston rolls range land lotus jaguar alpine mini'.split(' ');
+  // Modèle dit sans sa marque. Avec « * », le mot existe aussi en français : il faut « une » ou « la » devant.
+  const OF = Object.fromEntries(Object.entries({
+    ferrari: 'sf90 laferrari f8 f40 f50 f12 testarossa portofino purosangue superfast 488* 458* 296* 812* roma* enzo*', koenigsegg: 'jesko agera regera gemera', bugatti: 'chiron veyron tourbillon* divo*', lamborghini: 'urus huracan aventador gallardo countach murcielago reventon revuelto temerario centenario miura diablo* sian*', pagani: 'zonda huayra utopia*',
+    audi: 'rs3 rs4 rs5 rs6 rs7 rsq8 r8* tt* a1* a3* a4* a5* a6* a7* a8* s3* q3* q5* q7* q8*', bmw: 'm2* m3* m4* m5* m8* i8* x5* x6* z4*', mclaren: '720s 765lt 600lt 570s artura p1* senna*', porsche: 'cayenne macan panamera taycan carrera cayman boxster gt3 911* 918* 718*', nissan: 'gtr skyline silvia', toyota: 'supra yaris corolla hilux', 'aston martin': 'vantage db11 dbs dbx valkyrie', maserati: 'granturismo levante quattroporte mc20 ghibli*', mercedes: 'g63 amg classe*', tesla: 'cybertruck', ford: 'mustang raptor bronco*', dodge: 'viper* challenger* charger*', chevrolet: 'corvette camaro', rimac: 'nevera', mini: 'cooper', renault: 'clio megane twingo', volkswagen: 'golf* polo* tiguan touareg scirocco', peugeot: '208* 308* 3008* 2008*', honda: 'civic', 'rolls royce': 'cullinan', bentley: 'bentayga', 'range rover': 'velar evoque',
+  }).flatMap(([b, l]) => l.split(' ').map((w) => [w.replace('*', ''), { b, only: w.endsWith('*') }])));
+  const EXTRA = new Set('gti gtd gte r rs gt gt2 gt3 gt4 st sport amg turbo coupe cabriolet spider spyder svj sv sto evo sti nismo hellcat black series competition performance touring abarth quattro stradale speciale pista trophy absolut attack one royce martin romeo rover cooper classe g s c e serie pur sport supersport super ultimate roadster edition maranello'.split(' '));
+  const SKIP = new Set('moi nous voir en une un le la les l des du de d ma mon cette et ou belle beau jolie vraie nouvelle marque modele voiture voitures auto bagnole caisse stp aussi plutot'.split(' ')), OTHERS = new Set('autre autres suivante prochaine'.split(' '));
+  // Une clé qui garde le son et oublie l'orthographe
+  const sound = (w) => w.replace(/ph/g, 'f').replace(/sch|sh|ch/g, 'x').replace(/ou/g, 'u').replace(/oe|eu|ei|ai|e/g, 'e').replace(/eau|au/g, 'o').replace(/w/g, 'v').replace(/g(?=[ei])/g, 'j').replace(/gu(?=[ei])/g, 'g').replace(/qu|ck|c|q/g, 'k').replace(/y/g, 'i').replace(/z/g, 's').replace(/h/g, '').replace(/(.)\1+/g, '$1').replace(/(?:[aeiou]|(?<=[aeiou])[st])+$/, '');
+  const gap = (a, b) => { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = r; } return p[b.length]; };
+  const KNOWN = [...MARKS, ...Object.keys(OF).filter((w) => !OF[w].only && !/\d/.test(w) && w.length > 4)].filter((w) => w.length > 4).map((w) => [w, sound(w)]);
+  // Des mots courants qui sonnent presque pareil
+  const TRUE = new Set('corolle corolles corvee corvees humeur humeurs onde ondes ondee ondees ondes sonde sondes sondee lances lancee lancees merceries mercredis rejeton retention levant leche lexie lexis ranges rangee rangees sylve cooperer coopere culminant gemmeur evoque teleradio agerate agerates masser porche porches poche porte forme ferme facture recette mare marche golfe fort foret fonde pagaie peuple pages page renard renaud retard regard reno buffet budget agenda chipie teste tester cours course coran corail suppose zone zones cheval chevre volet volvic monte montage civil civique canon copine cliche clown carriere cabane mystere tigre tigres mustangue lance lancer dossier'.split(' '));
+  function heard(w, she) {
+    if (she && w === 'porche') return 'porsche'; if (she && /^(?:reno|renaud|renaut)$/.test(w)) return 'renault'; if (w.length < 5 || /\d/.test(w) || TRUE.has(w)) return ''; const k = sound(w); if (k.length < 3) return ''; let best = '', far = 9;
+    for (const [name, key] of KNOWN) { if (key[0] !== k[0]) continue; const d = gap(k, key), max = Math.min(k.length, key.length) >= 7 ? 2 : Math.min(k.length, key.length) >= 6 ? 1 : 0; if (d <= max && d < far && gap(w, name) <= (d ? 2 : 3) && (!d || name.length > 7)) { best = name; far = d; } } return best;
+  }
+  // « mais moi une autre Ferrari » → « montre moi une autre ferrari ». Rien d'autre qu'une voiture dans la phrase, sinon on ne touche à rien.
+  function autos(text, hues = {}, up = false) {
+    let n = flat(String(text || '').replace(/œ/gi, 'oe')); if (!n || n.length > 90 || /\bd(?:e|u) (?:mon|ma|mes|ton|ta|son|sa)\b/.test(n)) return ''; for (const [r, to] of WORDS) n = n.replace(r, to); n = n.replace(FILL, ' ').replace(/ +/g, ' ').trim().replace(ASK, '').replace(/^(?:(?:ok|bon|allez|alors|et|dis|vas y|go|puis|aussi|non) )+/, '').trim();
+    n = n.replace(/\bma[ck]? ?lar+[ea]i?ne?\b|\bm ?c ?laren\b/g, 'mclaren').replace(/\balpha rom[eé]o\b/g, 'alfa romeo').replace(/\bgt r\b/g, 'gtr').replace(/\b(?:bmw )?serie (\d|une?|deux|trois|quatre|cinq|six|sept|huit)(?: une?)?\b/g, (x, k) => 'bmw serie ' + ({ un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8 }[k] || k)).replace(/\b(?:es+e?|s) ?f ?(?:90|quatre vingt dix)\b/g, 'sf90').replace(/\bpaganini\b/g, 'pagani').replace(/\bb m w\b/g, 'bmw').replace(/\b(rs|m|r|p|f|q|x|i|a) (\d{1,2})\b/g, '$1$2').replace(/\bclass g\b|\bg (?:class|wagon)\b/g, 'classe g').replace(/\bla ferrari\b(?= (?:rouge|noire|jaune|blanche)?$)/g, 'la ferrari');
+    const m = n.match(HEARD) || n.match(/^(?:montre|affiche|met|mets|remets|sors|donne|balance|envoie|ramene|fai[ts] (?:apparaitre|voir|venir)|je veux(?: voir)?|cherche|trouve|telecharge|passe)(?: moi| nous)? /); if (!m && !up) return '';
+    const words = (m ? n.slice(m[0].length) : n).split(' ').filter(Boolean); if (!words.length || words.length > 9) return ''; const she = /\b(?:une|la|cette|ma)\b/.test(words.slice(0, 3).join(' ')), out = [], hue = []; let other = false, make = '';
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]; if (OTHERS.has(w)) { other = true; continue; } if (hues[w]) { hue.push(w); continue; }
+      let name = MARKS.includes(w) ? w : ''; if (name && ['mini', 'range', 'land', 'aston', 'rolls', 'alfa', 'jaguar', 'lotus', 'alpine'].includes(name) && !she && !make) return ''; let car = !name && OF[w]; if (car && car.only && !make && !she) car = null;
+      if (!name && !car && !SKIP.has(w) && !EXTRA.has(w)) { const pair = words[i + 1] && !SKIP.has(words[i + 1]) ? heard(w + words[i + 1], she) : '', one = heard(w, she); if (one) name = one; else if (pair) { name = pair; i++; } if (OF[name]) { car = OF[name]; } }
+      if (car) { const model = name || w; if (!make) { make = car.b; out.push(car.b); } out.push(model); continue; }
+      if (name) { if (make && make.split(' ')[0] !== name) return ''; if (!make) out.push(name); make ||= name; continue; }
+      if (make && (EXTRA.has(w) || /^[a-z]{0,3}\d{1,4}[a-z]{0,2}$/.test(w))) { if (!(out.at(-1) === w)) out.push(w); continue; } if (SKIP.has(w)) continue; return '';
+    }
+    if (out.at(-1) === 'classe') return ''; return make ? `montre moi une ${other ? 'autre ' : ''}${out.join(' ')}${hue.length ? ' ' + hue[0] : ''}` : '';
+  }
   // Un sens deviné n'est gardé que s'il est sûr : une vraie commande et rien d'autre dans la phrase
-  const sure = (o) => !!o && !!o.alone && !o.image && !o.code && !o.demo && !o.plugin && !o.towns && !o.sights && !o.music && !(o.place && !o.place.r && !o.place.z && !((o.place.p || 0) >= 100)) && !(o.pc && (o.pc.seek || ['learn', 'forget'].includes(o.pc.act)));
-  return { variants, sure, flat };
+  const sure = (o) => !!o && !!o.alone && o.chat == null && !o.seek && !o.image && !o.code && !o.demo && !o.plugin && !o.towns && !o.sights && !o.music && !(o.place && !o.place.r && !o.place.z && !((o.place.p || 0) >= 100)) && !(o.pc && (o.pc.seek || ['learn', 'forget'].includes(o.pc.act)));
+  return { variants, autos, sure, flat };
 })();
 if (typeof module !== 'undefined') module.exports = globalThis.synonymes;

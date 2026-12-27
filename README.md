@@ -12,6 +12,10 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Commander Discord à la voix** : couper ton micro, couper le son, raccrocher.
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
 - **Coder avec toi** : il crée le fichier et l'écrit en direct sous tes yeux, il code à partir d'une image, il prépare des projets prêts à lancer (un bot Discord, par exemple), et tes sessions se gardent toutes seules. Un bouton « Tester » lance le code Python ou JavaScript à l'abri.
+- **Explorer la Terre et l'espace en 3D** : « montre-moi Tokyo », puis zoome jusqu'aux rues.
+- **Personnaliser des voitures 3D à la voix** : couleur, jantes, portes, néons.
+- **Suivre les marchés** : « montre-moi l'or en 5 minutes », avec tes TP et SL tracés dessus et une alerte quand le prix y touche. Il ne passe aucun ordre, et ce n'est pas un conseil financier.
+- **Apprendre ta voix** : quelques phrases, et il comprend mieux ta façon de parler (Réglages > Voix).
 - **Chercher sur Internet**, lire tes images et tes PDF, créer des images.
 
 ## Installer
@@ -27,8 +31,9 @@ Il faut Windows 10 ou 11 en 64 bits, et environ 2 Go de place, sans compter les 
 ## Tes données
 - Tes discussions, tes réglages et ce qu'il retient restent sur ton ordinateur. Il n'y a ni compte, ni serveur Oryon, ni statistiques.
 - Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
+- Avec « OK Oryon » activé, le micro reste ouvert, mais l'écoute se fait sur ton PC et ce qui n'est pas pour lui est oublié aussitôt. Tu peux le couper dans Réglages > Voix.
 - Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
-- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, applis connectées) contactent leur service quand tu t'en sers.
+- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, graphiques et cours de bourse, applis connectées) contactent leur service quand tu t'en sers.
 - L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
 
 Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.

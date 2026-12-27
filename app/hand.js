@@ -36,11 +36,11 @@
     if (!hit.centre) scene.go(hit.body); else if (hit.body === 'terre') scene.visit(hit.lat, hit.lon);
   }, true);
   addEventListener('wheel', (e) => {
-    if (!free(e)) return; e.preventDefault(); if (city.justLeft) return; // l'élan de la molette ne doit pas éloigner aussi le globe
+    if (!free(e)) return; e.preventDefault(); 
     const step = e.deltaMode ? e.deltaY * 30 : e.deltaY; // un pincement arrive comme une molette avec Ctrl, en plus petit
     const full = orb.zoom(Math.exp(-Math.max(-160, Math.min(160, step)) * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY);
-    // Au plus près du globe, continuer à zoomer fait entrer dans la ville la plus proche
+    // La carte des rues prend le relais toute seule (city.js). Si elle n'a pas pu se charger, on réessaie en insistant.
     against = full ? against + Math.min(160, Math.abs(step)) * (e.ctrlKey ? 6 : 1) : 0;
-    if (against > 260) { against = 0; const hit = orb.pick(e.clientX, e.clientY); if (hit?.centre) scene.dive(scene.closest(hit.lat, hit.lon)); }
+    if (against > 600 && !city.ready) { against = 0; const hit = orb.pick(e.clientX, e.clientY); if (hit?.centre) scene.dive(scene.closest(hit.lat, hit.lon)); }
   }, { passive: false });
 })();

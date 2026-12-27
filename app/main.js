@@ -230,10 +230,30 @@ function mayLeave() {
 
 ipcMain.on('warm', (_e, model) => { if (model === 'auto') model = baseName(); if (!models.online(model)) models.warm(model); });
 // Le texte complet accompagne la fin : les derniers morceaux envoyés au fil de l'eau peuvent arriver après elle.
-ipcMain.handle('chat', async (_e, q) => { nuit.yield(); const got = { text: '' }; return { ...(await answer(q, got)), text: got.text }; });
+ipcMain.handle('chat', async (_e, q) => { nuit.yield(); const got = { text: '' }; const r = await whole(q, got, await answer(q, got)); return { ...r, text: got.text }; });
+// Une longue réponse de code coupée en route : le modèle reprend où il s'est arrêté, et on recolle les deux morceaux.
+const OPEN = (t) => (t.match(/^[ \t]*```/gm) || []).length % 2 === 1;
+function glue(a, b) { b = b.replace(/^\s*(?:(?:voici|voilà|suite|je (?:continue|reprends))[^\n]*\n+)?/i, ''); if (OPEN(a)) b = b.replace(/^[ \t]*```[^\n]*\n/, ''); for (let n = Math.min(400, a.length, b.length); n > 7; n--) if (a.endsWith(b.slice(0, n))) return b.slice(n); return b; }
+async function whole(q, got, r) {
+  for (let n = 0; n < 2 && r.ok && r.cut && !r.stopped && (q.code || got.text.includes('```')) && got.text; n++) {
+    const ctrl = new AbortController(); requests.set(q.id, ctrl); const send = (type, data) => { if (!win.isDestroyed()) win.webContents.send('chat', { id: q.id, type, data }); }; send('step', 'La réponse est longue, je continue…');
+    try {
+      const model = r.used || r.by || (q.model === 'auto' ? (await route({ words: q.typed || '', code: true, secret: !!q.priv }))[0] : q.model); if (!model) break; const last = q.messages.at(-1).content, t = await tell(model, [{ role: 'user', content: last.slice(0, 12000) }, { role: 'assistant', content: got.text.slice(-9000) }, { role: 'user', content: 'Ta réponse a été coupée. Continue exactement à partir du dernier caractère, sans rien répéter, sans phrase d’introduction, et finis tout le code.' }], 'Tu continues un code coupé. Tu écris seulement la suite, à partir du caractère exact où il s’arrête.', ctrl.signal, false);
+      const add = glue(got.text, t); if (!add.trim()) break; got.text += add; send('text', add); r = { ...r, cut: OPEN(got.text) }; } catch (e) { if (ctrl.signal.aborted) r = { ...r, stopped: true }; else console.error('suite', e.message); break; } finally { requests.delete(q.id); }
+  } return r;
+}
 // ---------- tester le code d'une réponse, dans la bulle isolée ----------
-const bulle = require('./bulle'), essai = require('./essai');
+const cours = require('./cours'), agir = require('./agir'), bulle = require('./bulle'), essai = require('./essai');
 async function tell(model, messages, system, signal, think) { let t = ''; const p = { model, messages, name: settings.name, code: system || 'Tu es un bon programmeur. Réponds en français et tutoie la personne. Donne toujours le code en entier, dans un seul bloc.', signal, onText: (x) => { t += x; } }; await (models.online(model) ? models.chat(p) : models.quick({ ...p, think })); return t.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
+// Vérifie le code avant de l'enregistrer, et le fait corriger s'il y a des erreurs
+ipcMain.handle('soin', async (_e, { id, model, question, files, exist, priv, old }) => { nuit.yield();
+  const ctrl = new AbortController(); requests.set(id, ctrl); memory.pause(); const step = (t) => { if (!win.isDestroyed()) win.webContents.send('chat', { id, type: 'step', data: t }); };
+  try {
+    const l = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.name === 'string' && typeof f.text === 'string' && f.text.length < 600000).slice(0, 12); if (!l.length) return { state: 'non' }; let list = null;
+    const say = async (messages) => { list ||= model === 'auto' ? await route({ words: String(question), code: true, secret: !!priv }) : [model]; let e = new Error('aucun modèle'); for (const m of [...list]) { try { return await tell(m, messages, '', ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
+    return await require('./soin').heal({ files: l, question: String(question || ''), exist: (Array.isArray(exist) ? exist : []).map(String).slice(0, 3000), old: typeof old === 'string' && old.trim() ? old : null }, { say, step, bulle, signal: ctrl.signal });
+  } catch (e) { console.error('soin', e); return { state: 'non' }; } finally { requests.delete(id); }
+});
 ipcMain.handle('essai', async (_e, { id, model, question, answer, before, priv }) => { nuit.yield();
   const ctrl = new AbortController(); requests.set(id, ctrl); memory.pause();
   const step = (t) => { if (!win.isDestroyed()) win.webContents.send('chat', { id, type: 'step', data: t }); };
@@ -285,7 +305,7 @@ async function answer(q, got) {
   const list = await route({ words: said, before: messages.filter((m) => m.role === 'user').at(-2)?.content, last: messages.filter((m) => m.role === 'assistant').at(-1)?.content, code, pictured, secret, spoken: !!spoken }); if (!list.length) return { ok: false, error: models.hasKey() ? 'Tous les modèles gratuits se reposent. Réessaie dans une minute.' : 'Installe un modèle ou ajoute une clé dans la fenêtre Modèles.' };
   let r, relay = ''; for (const m of list) { r = await reply({ ...q, model: m, auto: true }, got); if (r.ok || got.text) return { ...r, used: r.used || m, ...(relay && { relay }) }; relay ||= `${strong.LIST.find((x) => strong.full(x.id) === m)?.name || m} : ${r.error}`; } return r;
 }
-async function reply({ id, model, messages, spoken, typed, code, chat, project, auto }, got) {
+async function reply({ id, model, messages, spoken, typed, code, chat, project, auto, screen, chart }, got) {
   memory.pause();
   const ctrl = new AbortController();
   requests.set(id, ctrl);
@@ -315,8 +335,19 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
       if (online && !(await pc.consent('fichiers'))) { send('text', 'D’accord, je ne touche pas à tes fichiers. Avec un modèle installé sur ton PC, rien ne sort de ta machine.'); return { ok: true }; }
       send('tool', '@tes fichiers'); const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: pc.RULES, box: pc.toolbox(chat, !online, ctrl.signal), short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
     }
-    if (!disk && !code && !pictured && await pc.wants(words0)) { // une action sur la machine, dite avec d'autres mots
-      send('tool', '@ton PC'); const box = pc.doer(); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: pc.ACTS, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) ? pc.DIDNT : held); return { ok: true, ...r };
+    const onPc = !disk && !code && !pictured && await pc.wants(words0), onApp = !disk && !code && !pictured && !coding && (agir.wants(words0, screen) || agir.follows(words0, lastSaid));
+    const market = !disk && !code && !pictured && !onPc && !coding && cours.ask(words0, chart); let quotes = '';
+    if (market) { // le prix, la tendance, les bougies : on les lit d'abord, il répond ensuite avec les vrais chiffres
+      send('tool', '@les cours en direct'); const r = await cours.read(market, cours.room(online ? 40960 : require('./taille')(model), spoken)); messages = messages.slice(-6); if (ctrl.signal.aborted) return { ok: true }; quotes = cours.RULES(r.text, spoken || settings.readAloud);
+      if (!r.ok) { send('text', 'Je n’arrive pas à lire les cours en ce moment. Vérifie ta connexion et redemande.'); return { ok: true }; }
+      if (!/\b(?:ouvre|affiche|montre|mets|met|lance|passe|change|tp|sl|stop loss|take profit|mon trade|mes trades|ma position|mes positions|mon stop)\b/i.test(words0)) return await direct(quotes);
+    }
+    if (onApp && agir.follows(words0, lastSaid) && /\b(?:graphiques?|charts?)\b/i.test(String(lastSaid).slice(-400))) { // « oui » ou « le bitcoin » à sa proposition d'ouvrir un graphique : on l'ouvre, sans repasser par le modèle
+      const v = cours.ask(`prix ${words0}`, null)?.syms[0] || cours.ask(`prix de l’${words0}`, null)?.syms[0]; send('tool', '@l’appli');
+      try { send('text', String(await win.webContents.executeJavaScript(`agent.play('oryon_graphique', ${JSON.stringify({ action: 'ouvrir', ...(v && { valeur: v }) })})`))); return { ok: true }; } catch (e) { console.error('graphique', e.message); }
+    }
+    if (onPc || onApp) { // une action sur la machine ou dans l'appli, dite avec d'autres mots
+      send('tool', onApp ? '@l’appli' : '@ton PC'); const box = onApp ? agir.box((n, a) => win.webContents.executeJavaScript(`agent.play(${JSON.stringify(n)}, ${JSON.stringify(a)})`), onPc ? pc.doer() : null, async ({ valeur, unite }) => { const m = cours.ask(`prix ${valeur === 'or' ? 'de l’or' : valeur === 'nvidia' ? 'nvda' : valeur} ${unite || ''}`, chart); return m ? (await cours.read({ ...m, n: 60 })).text : 'Marché inconnu.'; }, words0) : pc.doer(); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: onApp ? `${onPc ? pc.ACTS + ' ' : ''}${agir.RULES(String(screen || '').slice(0, 900))}${quotes ? '\n\n' + quotes : ''} Ne dis jamais que c’est fait sans avoir appelé l’outil. Si la personne discute sans rien demander, réponds normalement.` : pc.ACTS, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) ? (onApp ? agir.DIDNT : pc.DIDNT) : held); return { ok: true, ...r };
     }
     if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mon PC, puis de redemander. N'invente aucun fichier.]` }];
     else if (!code && !pictured) { // la demande parle d'une appli connectée : le modèle peut aller y lire
@@ -382,6 +413,14 @@ ipcMain.handle('plugin', async (_e, action, v) => {
 });
 ipcMain.handle('projects', (_e, action, v) => (action === 'load' ? readJson('projets.json', []) : action === 'save' && Array.isArray(v) ? (writeJson('projets.json', v), true) : action === 'pdf' ? require('./pdf.js')(v) : null));
 pc.init(() => win);
+// ---------- TP et SL suivis ----------
+const suivi = require('./suivi')({ read: () => JSON.parse(fs.readFileSync(file('positions.json'), 'utf8')), write: (l) => { try { fs.writeFileSync(file('positions.json'), JSON.stringify(l)); } catch (e) { console.error('positions', e.message); } }, send: (m) => {
+  if (!win || win.isDestroyed()) return; win.webContents.send('trade', m); if (!m.alert) return; if (!win.isVisible()) win.showInactive(); win.flashFrame(true);
+  try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: settings.name || 'Oryon', body: m.alert }); n.on('click', () => { win.show(); win.focus(); }); n.show(); } } catch (e) { console.error('notification', e.message); }
+} });
+ipcMain.handle('trade', (_e, action, v) => (action === 'do' ? suivi.act(v || {}) : suivi.state()));
+ipcMain.handle('comprendre', async (_e, q) => { const t = String(q?.text || '').slice(0, 160); if (!t || requests.size || !settings.model || settings.model === 'auto') return ''; try { return await models.command({ model: settings.model, text: t, screen: String(q.screen || '').slice(0, 300) }); } catch (e) { console.error('comprendre', e.message); return ''; } });
+ipcMain.handle('cours', (_e, action, v) => (action === 'candles' && Object.hasOwn(cours.M, v?.sym) && Object.hasOwn(cours.SPAN, v.span) ? cours.candles(v.sym, v.span) : action === 'price' && Object.hasOwn(cours.M, v) ? cours.price(v) : Promise.reject(new Error('inconnu'))));
 ipcMain.handle('pc', (_e, action, v) => pc.handle(action, v));
 // Oryon 1 : tes questions choisies, dans un fichier à envoyer sur la machine qui entraîne le modèle.
 ipcMain.handle('oryon1', async (_e, action, items) => {
@@ -419,6 +458,8 @@ ipcMain.handle('update', async (_e, action, value) => {
   return update.status();
 });
 ipcMain.handle('texture', (_e, name) => { if (!/^[a-z]{3,10}$/.test(name)) throw new Error('image inconnue'); return fs.promises.readFile(path.join(__dirname, 'astres', name + '.jpg')); });
+ipcMain.handle('lieu', (_e, name, from) => require('./lieu.js').find(name, from));
+ipcMain.handle('photo', (_e, k, z, x, y) => require('./lieu.js').photo(k, z, x, y).catch(() => null));
 ipcMain.handle('places', async () => JSON.parse(await fs.promises.readFile(path.join(__dirname, 'astres', 'lieux.json'), 'utf8')));
 ipcMain.handle('objects', (_e, action, value) => { objects.init(file('objets')); return objects.handle(action, value); });
 images.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('images', s); }, () => unload());
@@ -501,6 +542,7 @@ else {
     applyShortcut(settings.shortcut);
     tidyPersona();
     start();
+    setTimeout(() => suivi.start(), 6000); // les positions suivies avant la fermeture
     setTimeout(installVoices, 3000); // laisse d'abord l'appli s'afficher
     update.start((s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); });
   });

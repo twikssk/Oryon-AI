@@ -388,6 +388,8 @@ void main(){
     const full = held === 'terre' && factor > 1 && cam.want >= 13.9; // déjà au plus près : à l'appelant d'entrer dans la ville
     cam.want = Math.max(0.7, Math.min(held === 'terre' ? 14 : held === 'soleil' ? 3 : 4.5, cam.want * factor)); hand.rest = 5; hand.x = x ?? null; hand.y = y ?? null; if (goal) goal.moved = true; return full;
   };
+  api.aim = (lat, lon, size) => { if (!ready()) return; hold('terre'); cam.job = null; cam.near = 1; cam.lat = Math.max(-1.45, Math.min(1.45, lat * RAD)); BODIES.terre.turn = lon * RAD; cam.size = cam.want = size; cam.near = Math.max(0, Math.min(1, Math.log(size) / Math.log(2.1))); hand.vx = hand.vy = 0; hand.rest = 5; hand.x = null; if (goal) goal.moved = true; }; // place le globe exactement là
+  api.glide = (size) => { if (ready()) { cam.want = size; hand.rest = 5; hand.x = null; } }; // s'éloigne ou s'approche doucement
   // Ce qu'on regarde sur la Terre, et de quelle hauteur
   Object.defineProperty(api, 'view', { get: () => (sysTo && focus === 'terre' && held === 'terre' ? { size: cam.size, lat: cam.lat / RAD, lon: ((BODIES.terre.turn / RAD + 540) % 360 + 360) % 360 - 180, busy: !!cam.job || !!goal && !goal.go } : null) });
   // Ville dont le point ou le nom est sous la souris
@@ -570,7 +572,7 @@ void main(){
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   cv.addEventListener('webglcontextrestored', () => location.reload());
   requestAnimationFrame(function loop(now) {
-    requestAnimationFrame(loop); if (lost || asleep) return;
+    requestAnimationFrame(loop); if (lost || asleep || globalThis.bourse?.open) return;
     const quiet = !trip && mode === 'idle' && (job ? Math.abs(spot.r - job.r) < 1 : Math.abs(dim - dimTo) < 0.01) && !((sys || sysTo) && moving()) && !((ride.car || ride.next) && (ride.car !== ride.next || ride.show < 1 || ride.door !== ride.doorTo || ride.rest > 3 || ride.roll > 0.5)) && cur[4] < 0.02;
     if (now - last < (cover.open ? 1000 : !quiet ? 15 : calm.matches ? 1000 : document.hasFocus() ? 31 : 80)) return;
     draw(Math.min(0.08, (now - last) / 1000)); last = now;

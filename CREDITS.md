@@ -15,6 +15,8 @@ Oryon AI s'appuie sur le travail de beaucoup de monde. Chaque composant garde sa
 | [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) | BSD 3 clauses |
 | [Pyodide](https://github.com/pyodide/pyodide) 314.0.8, pour tester le code Python | MPL 2.0 |
 | [Python](https://www.python.org) 3.14, inclus dans Pyodide | PSF |
+| [pyflakes](https://github.com/PyCQA/pyflakes), [acorn](https://github.com/acornjs/acorn), [globals](https://github.com/sindresorhus/globals), pour relire le code | MIT |
+| [eslint-scope](https://github.com/eslint/js) | BSD 2 clauses |
 | [Pillow](https://github.com/python-pillow/Pillow), [NumPy](https://github.com/numpy/numpy) | MIT-CMU, BSD 3 clauses |
 | Modules Node dans `resources/app/node_modules` | MIT, BSD ou Apache 2.0, licence dans chaque dossier |
 
@@ -24,6 +26,11 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Terre : NASA (domaine public). Autres astres : [Solar System Scope](https://www.solarsystemscope.com/textures/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), couleurs retouchées et images recompressées.
 - Frontières : [Natural Earth](https://www.naturalearthdata.com/) (domaine public). Villes : [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 - Villes en 3D : [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Recherche des villages : [Open-Meteo](https://open-meteo.com/), données [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+- Graphiques de trading : module officiel de [TradingView](https://www.tradingview.com/), affiché en ligne.
+- Prix et bougies lus par l’IA : données publiques de Binance, Yahoo Finance et Swissquote.
+- Graphique avec TP et SL : [Lightweight Charts™](https://www.tradingview.com/), de TradingView, Copyright (c) 2025 TradingView, Inc., licence Apache 2.0.
+- Couleur des toits, relevée sur les photos aériennes officielles : [IGN](https://geoservices.ign.fr/) (France, Licence Ouverte), [swisstopo](https://www.swisstopo.admin.ch/), [basemap.at](https://basemap.at/) (CC BY 4.0), [PDOK](https://www.pdok.nl/) (CC BY 4.0), [PNOA, IGN España](https://pnoa.ign.es/) (CC BY 4.0), [USGS](https://www.usgs.gov/) et [GSI](https://maps.gsi.go.jp/) (Japon).
 
 ## Téléchargés par l'appli, depuis leur source
 - Écoute : Whisper (OpenAI, MIT), Silero VAD (MIT), mots-clés sherpa-onnx.
@@ -32,7 +39,7 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Voix multilingues : Supertonic 3, © Supertone Inc., BigScience Open RAIL-M. Cette licence interdit certains usages, par exemple tromper ou nuire à quelqu'un.
 - Images : FLUX.2 klein 4B (Black Forest Labs, Apache 2.0), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), Qwen3 (Apache 2.0).
 - Modèle local : [Ollama](https://ollama.com) (MIT) et Qwen (Apache 2.0), installés séparément.
-- Voitures 3D : [Sketchfab](https://sketchfab.com), avec le nom et la licence de chaque auteur à l'écran.
+- Voitures 3D : [Sketchfab](https://sketchfab.com) et l'archive [Objaverse 1.0](https://huggingface.co/datasets/allenai/objaverse) de l'institut Ai2 (ODC-By 1.0), avec le nom et la licence de chaque auteur à l'écran.
 - Paroles : [LRCLIB](https://lrclib.net).
 
 Les marques citées appartiennent à leurs propriétaires. Oryon AI n'est lié à aucune d'elles, ni à Qualcomm, qui utilise aussi le nom Oryon.

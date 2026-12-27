@@ -8,6 +8,15 @@ const carParts = (() => {
     const all = new Map(); for (let k = 0; k < I.length; k += 3) { const r = root(I[k]); let s = all.get(r); if (!s) all.set(r, s = { g, tris: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }); s.tris.push(k); for (let q = 0; q < 3; q++) for (let e = 0; e < 3; e++) { const v = D[I[k + q] * 14 + e]; if (v < s.lo[e]) s.lo[e] = v; if (v > s.hi[e]) s.hi[e] = v; } }
     return [...all.values()];
   }
+  // Tôle d'un seul tenant : on la sépare le long des rainures (portes, capot…), là où la surface plie d'un coup.
+  function folds(g, angle = 25) {
+    const D = g.data, I = g.idx, n = D.length / 14, m = I.length / 3, at = new Map(), w = new Uint32Array(n), N = new Float32Array(m * 3), up = new Uint32Array(m).map((_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, edge = new Map(), min = Math.cos(angle * Math.PI / 180);
+    for (let i = 0; i < n; i++) { const o = i * 14, k = ((Math.round(D[o] * 1e4) + 60000) * 131072 + Math.round(D[o + 1] * 1e4) + 60000) * 131072 + Math.round(D[o + 2] * 1e4) + 60000, f = at.get(k); if (f == null) at.set(k, w[i] = i); else w[i] = f; }
+    for (let t = 0; t < m; t++) { const [a, b, c] = [I[t * 3] * 14, I[t * 3 + 1] * 14, I[t * 3 + 2] * 14], u = [0, 1, 2].map((e) => D[b + e] - D[a + e]), v = [0, 1, 2].map((e) => D[c + e] - D[a + e]), x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0], h = Math.hypot(x, y, z) || 1; N[t * 3] = x / h; N[t * 3 + 1] = y / h; N[t * 3 + 2] = z / h; }
+    for (let t = 0; t < m; t++) for (let q = 0; q < 3; q++) { const a = w[I[t * 3 + q]], b = w[I[t * 3 + (q + 1) % 3]], k = Math.min(a, b) * 4294967296 + Math.max(a, b), o = edge.get(k); if (o == null) { edge.set(k, t); continue; } if (N[o * 3] * N[t * 3] + N[o * 3 + 1] * N[t * 3 + 1] + N[o * 3 + 2] * N[t * 3 + 2] > min) { const r = root(o), s = root(t); if (r !== s) up[s] = r; } }
+    const all = new Map(); for (let t = 0; t < m; t++) { const r = root(t); let s = all.get(r); if (!s) all.set(r, s = { g, tris: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }); s.tris.push(t * 3); for (let q = 0; q < 3; q++) for (let e = 0; e < 3; e++) { const v = D[I[t * 3 + q] * 14 + e]; if (v < s.lo[e]) s.lo[e] = v; if (v > s.hi[e]) s.hi[e] = v; } }
+    return [...all.values()];
+  }
   const mid = (s, e) => (s.lo[e] + s.hi[e]) / 2, len = (s, e) => s.hi[e] - s.lo[e];
   function extract(g, tris) { // une copie du groupe avec seulement ces triangles
     const map = new Map(), v = [], idx = new Uint32Array(tris.length * 3); let n = 0; for (const k of tris) for (let q = 0; q < 3; q++) { const i = g.idx[k + q]; let m = map.get(i); if (m == null) { map.set(i, m = v.length); v.push(i); } idx[n++] = m; }
@@ -60,5 +69,5 @@ const carParts = (() => {
     }
     for (const p of list.values()) if (used.get(p.label) > 1 || p.label === 'Pièce') p.label += ' ' + p.n; const order = ['paint', 'rim', 'calliper', 'glass', 'light', 'interior', 'trim']; return [...list.values()].sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
   }
-  return { islands, extract, wheels, split, name };
+  return { islands, folds, extract, wheels, split, name };
 })();

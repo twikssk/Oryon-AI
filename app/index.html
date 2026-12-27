@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org; worker-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org; worker-src 'self' blob:; frame-src https://www.tradingview-widget.com">
 <title>Oryon AI</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -176,6 +176,7 @@
       <p id="voiceMsg" role="status"></p>
       <label class="row"><span><b>Répondre à « OK Oryon »</b><small>Sans avoir à cliquer sur le micro.</small></span><input id="sWake" type="checkbox" role="switch"></label>
       <div class="row" id="micRow"><span><b>Micro</b><small id="micMsg" aria-live="polite">Celui qu’Oryon écoute. Teste-le s’il te comprend mal.</small><i id="micBar" hidden><i></i></i></span><span class="pick"><select id="sMic" aria-label="Micro"></select><button type="button" id="tryMic">Tester</button></span></div>
+      <div class="row"><span><b>Apprendre ma voix</b><small id="mvInfo">Tu dis « OK Oryon » et 20 commandes comme tu parles d’habitude, sans forcer. Il retient comment tu les prononces.</small></span><span class="pick"><button type="button" id="mvForget" hidden>Oublier</button><button type="button" id="mvGo">Commencer</button></span></div>
       <label class="row"><span><b>Lui couper la parole</b><small>Il s’arrête dès que tu parles.</small></span><input id="sBarge" type="checkbox" role="switch"></label>
       <label class="row"><span><b>Lire les réponses écrites</b><small>À voix haute, même quand tu écris.</small></span><input id="sRead" type="checkbox" role="switch"></label></div></section>
     <section role="tabpanel" id="set-memory" aria-labelledby="tab-memory" hidden><h3>Mémoire</h3><div class="card"><label class="row"><span><b>Se souvenir de moi</b><small>Et de nos discussions.</small></span><input id="sMemory" type="checkbox" role="switch"></label>
@@ -202,17 +203,20 @@
 <script src="orb.js"></script>
 <script src="lang.js"></script>
 <script src="monuments.js"></script>
+<script src="batiments.js"></script>
 <script src="city.js"></script>
 <script src="tune.js"></script>
 <script src="plugins.js"></script><script src="projects.js"></script><script src="connectors.js"></script>
 <script src="synonymes.js"></script>
+<script src="tuning.js"></script>
+<script src="bourse.js"></script><script src="vendor/lightweight-charts.js"></script><script src="traces.js"></script><script src="trade.js"></script>
 <script src="scene.js"></script>
-<script src="talk.js"></script>
+<script src="hum.js"></script><script src="talk.js"></script>
 <script src="edition.js"></script><script src="oryon1.js"></script><script src="notes.js"></script><script src="veille.js"></script><script src="strong.js"></script><script src="picker.js"></script>
 <script src="renderer.js"></script><script src="tester.js"></script><script src="order.js"></script>
 <script src="pieces.js"></script>
 <script src="welcome.js"></script><script src="names.js"></script><script src="hand.js"></script>
-<script src="appname.js"></script><script src="desk.js"></script><script src="shelf.js"></script><script src="showroom.js"></script><script src="atelier.js"></script>
+<script src="appname.js"></script><script src="desk.js"></script><script src="shelf.js"></script><script src="agent.js"></script><script src="ouie.js"></script><script src="mavoix.js"></script><script src="showroom.js"></script><script src="atelier.js"></script>
 <script src="vendor/codemirror.js"></script>
 <script src="projet.js"></script><script src="creer.js"></script>
 <script src="code.js"></script>
