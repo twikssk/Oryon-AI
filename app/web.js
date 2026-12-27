@@ -40,4 +40,4 @@ async function look(q, { signal, room = 9000, onRead } = {}) { // renvoie { text
   const pages = await Promise.all(pick.map((r) => get(r.url, signal).then((h) => textOf(h), () => ''))); signal?.throwIfAborted(); const good = pages.filter((t) => t.length > 200).length || 1, each = Math.floor((room - 1500) / Math.min(4, good)); let used = 0;
   const text = pick.map((r, i) => { const t = pages[i].length > 200 && used < 4 ? (used++, best(pages[i], q, each)) : ''; r.used = !!t || !!r.note; return `### ${r.title} (${r.host})\n${r.note}${t ? `\n${t}` : ''}`; }).join('\n\n').slice(0, room + 1500); return { text, sources: pick.filter((r) => r.used).slice(0, 4).map((r) => ({ t: r.title.slice(0, 120), u: r.url })) };
 }
-module.exports = { flat: (t) => flat(t).replace(/[^a-z0-9]+/g, ' ').trim(), need, look, search, textOf, best, RULES };
+module.exports = { flat: (t) => flat(t).replace(/[^a-z0-9]+/g, ' ').trim(), need, look, search, textOf, best, RULES, get, plain };

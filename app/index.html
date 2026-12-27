@@ -34,13 +34,16 @@
 </div>
 <section id="paint" hidden>
   <nav aria-label="Espaces"><button data-view="chat">Discuter</button><button data-view="code">Coder</button><button data-view="image" aria-current="page">Images</button></nav>
+  <div id="pMode" role="group" aria-label="Que veux-tu faire ?"><button type="button" data-mode="image" aria-pressed="true">Image</button><button type="button" data-mode="plan" aria-pressed="false">Plan 3D</button></div>
   <div id="canvas">
-    <figure id="pShow" hidden><img id="pImg" alt=""><figcaption><span id="pCap"></span><span id="pActs"><button type="button" id="pAgain">Autre version</button><button type="button" id="pCopy">Copier</button><button type="button" id="pSave">Enregistrer</button><button type="button" id="pDel">Supprimer</button></span></figcaption></figure>
+    <figure id="pShow" hidden><div id="pPic"><img id="pImg" alt=""><canvas id="pMask" hidden></canvas><div id="pTools" hidden></div></div><figcaption><span id="pCap"></span><span id="pActs"><button type="button" id="pEdit" aria-pressed="false">Modifier</button><button type="button" id="pTouch" aria-pressed="false">Retoucher</button><button type="button" id="pOld" hidden>Voir l’avant</button><button type="button" id="pAgain">Autre version</button><button type="button" id="pCopy">Copier</button><button type="button" id="pSave">Enregistrer</button><button type="button" id="pDel">Supprimer</button></span></figcaption></figure>
+    
+    <div id="plan" hidden><header><b id="plTitle"></b></header><div id="plView" hidden><div id="plTags" aria-hidden="true"></div><div id="plRoom" hidden></div></div><div id="plBar" role="toolbar" aria-label="Plan 3D" hidden></div><div id="plHello"><b>Décris une maison ou un objet, et je le construis en 3D.</b><span id="plEx"></span><button type="button" id="plOpen">Ouvrir un projet enregistré</button></div><input type="file" id="plFile" accept="image/png" hidden><p id="plMsg" role="status"></p></div>
   </div>
   <div id="pSetup" hidden><p id="pSetupText" role="status"></p><progress id="pLoad" max="100" hidden></progress><button type="button" id="pGet" class="primary">Télécharger</button></div>
   <p id="pHello" hidden>Décris une image, et je la dessine.</p>
   <p id="pMsg" role="status"></p><progress id="pProg" max="100" hidden></progress>
-  <form id="pForm"><textarea id="pText" rows="1" maxlength="1500" aria-label="Décris ton image" placeholder="Un loup en armure sous la pluie, style cinéma…"></textarea><div id="pBar"><span id="pSizes" role="group" aria-label="Format"><button type="button" data-size="carre">Carré</button><button type="button" data-size="paysage">Paysage</button><button type="button" data-size="portrait">Portrait</button></span></div><button type="submit" id="pGo" class="primary">Créer</button></form>
+  <form id="pForm"><textarea id="pText" rows="1" maxlength="1500" aria-label="Décris ton image" placeholder="Un loup en armure sous la pluie, style cinéma…"></textarea><div id="pBar"><span id="pSizes" role="group" aria-label="Format"><button type="button" id="pOpen">Ajouter une image</button><input type="file" id="pFile" accept="image/*" hidden><i></i><button type="button" data-size="carre">Carré</button><button type="button" data-size="paysage">Paysage</button><button type="button" data-size="portrait">Portrait</button></span></div><button type="submit" id="pGo" class="primary">Créer</button></form>
   <nav id="pStrip" aria-label="Tes images"></nav>
 </section>
 <main>
@@ -167,10 +170,11 @@
       <label class="row"><span><b>Raccourci clavier</b><small>Affiche ou cache la fenêtre.</small></span><input id="sShortcut" spellcheck="false"></label>
       <label class="row"><span><b><span id="autoText">Lancer au démarrage de Windows</span></b></span><input id="sAuto" type="checkbox" role="switch"></label>
       <div class="row"><span><b>Sa personnalité</b><small>Sa façon de te parler, dans un fichier texte.</small></span><button type="button" id="persona">Modifier</button></div></div></section>
-    <section role="tabpanel" id="set-look" aria-labelledby="tab-look" hidden><h3>Apparence</h3><div class="card"><label class="row"><span><b>Couleur principale</b><small>La sphère et les boutons.</small></span><input id="sAccent" type="color"></label>
+    <section role="tabpanel" id="set-look" aria-labelledby="tab-look" hidden><h3>Apparence</h3><div class="card"><label class="row"><span><b>Couleur principale</b><small>Les boutons, et la sphère de Discuter si tu ne lui as pas choisi une couleur.</small></span><input id="sAccent" type="color"></label>
+      <div class="row"><span><b>Sphères</b><small>Couleurs, matière, taille et effets, pour chacune des trois.</small></span><button type="button" id="sSpheres">Personnaliser</button></div>
       <label class="row"><span><b>Couleur quand il t’écoute</b></span><input id="sWarm" type="color"></label>
       <label class="row"><span><b>Afficher l’horloge</b></span><input id="sClock" type="checkbox" role="switch"></label>
-      <label class="row"><span><b>Afficher les sous-titres</b><small>Pendant les conversations vocales.</small></span><input id="sTitles" type="checkbox" role="switch"></label></div></section>
+      <label class="row"><span><b>Afficher ce qu’il dit</b><small>Les mots s’allument pendant qu’il parle.</small></span><input id="sTitles" type="checkbox" role="switch"></label></div></section>
     <section role="tabpanel" id="set-voice" aria-labelledby="tab-voice" hidden><h3>Voix</h3><div class="card"><div class="row"><span><b>Voix en français</b></span><span class="pick"><select id="sVoiceFr"><optgroup label="Les plus rapides"><option value="miro-high">Miro, homme</option><option value="tom-medium">Tom, homme</option><option value="upmc-medium#1">Pierre, homme</option><option value="siwis-medium">Siwis, femme</option><option value="upmc-medium#0">Jessica, femme</option></optgroup><optgroup label="Femmes"><option value="st#0">Léa, claire</option><option value="st#1">Emma, aiguë</option><option value="st#2">Jade, posée</option><option value="st#3">Chloé, claire</option><option value="st#4">Inès, posée</option></optgroup><optgroup label="Hommes"><option value="st#5">Lucas, claire</option><option value="st#6">Hugo, grave</option><option value="st#7">Nathan, médium</option><option value="st#8">Théo, médium</option><option value="st#9">Axel, très grave</option></optgroup><option value="">La même que les autres langues</option></select><button type="button" id="tryFr">Écouter</button></span></div>
       <div class="row"><span><b>Voix dans les autres langues</b></span><span class="pick"><select id="sVoice"></select><button type="button" id="try">Écouter</button></span></div>
       <p id="voiceMsg" role="status"></p>
@@ -186,7 +190,7 @@
       <div class="row"><span><b>Mes objets 3D</b><small>Les modèles que tu as importés.</small></span><button type="button" id="objOpen">Ouvrir</button></div></div></section>
     <section role="tabpanel" id="set-pc" aria-labelledby="tab-pc" hidden><h3>Mon PC</h3><div id="pcList"></div></section>
     <section role="tabpanel" id="set-o1" aria-labelledby="tab-o1" hidden><h3>Oryon 1, ton modèle</h3><div id="o1Exam"></div><div id="o1Nuit"></div><h4>Lui apprendre tes discussions</h4><div id="o1List"></div></section>
-    <section role="tabpanel" id="set-plug" aria-labelledby="tab-plug" hidden><h3>Plugins</h3><div id="conList"></div><div id="plugList"></div></section>
+    <section role="tabpanel" id="set-plug" aria-labelledby="tab-plug" hidden><h3>Plugins</h3><div class="card"><div class="row"><span><b>Serveur Discord</b><small>Décris-le : Oryon prépare les salons, les rôles et la photo, puis le monte.</small></span><button type="button" id="sDiscord">Ouvrir</button></div><div class="row"><span><b>Annonces Discord</b><small>Ton bot annonce tout seul les nouvelles versions d’Oryon sur ton serveur.</small></span><button type="button" id="sCrieur">Ouvrir</button></div></div><div id="conList"></div><div id="plugList"></div></section>
     <section role="tabpanel" id="set-maj" aria-labelledby="tab-maj" hidden><h3>Mises à jour</h3><div class="card"><div class="row"><span><b>Version <span id="uVersion"></span></b><small id="uText" role="status"></small></span><button type="button" id="uCheck">Vérifier maintenant</button></div><div class="row" id="donRow" hidden><span><b>Soutenir Oryon</b><small>Oryon est gratuit. Si tu l’aimes, tu peux aider à le faire grandir.</small></span><button type="button" id="donGo">Faire un don</button></div>
       <div class="row"><span><b>Clé GitHub</b><small>En lecture seule. Elle reste sur ton ordinateur.</small></span><span class="pick"><input id="uKey" type="password" autocomplete="off" spellcheck="false" aria-label="Clé GitHub" placeholder="Clé GitHub (lecture seule)"><button type="button" id="uSave">Ajouter</button></span></div></div></section>
     <section role="tabpanel" id="set-more" aria-labelledby="tab-more" hidden><h3>Avancé</h3><div class="card"><div class="row"><span><b>Carte graphique</b><small>Décharge le modèle, par exemple avant de jouer.</small></span><button type="button" id="gpu">Libérer</button></div>
@@ -210,18 +214,18 @@
 <script src="synonymes.js"></script>
 <script src="tuning.js"></script>
 <script src="bourse.js"></script><script src="vendor/lightweight-charts.js"></script><script src="traces.js"></script><script src="trade.js"></script>
-<script src="scene.js"></script>
-<script src="hum.js"></script><script src="talk.js"></script>
+<script src="regions.js"></script><script src="scene.js"></script>
+<script src="hum.js"></script><script src="mots.js"></script><script src="talk.js"></script>
 <script src="edition.js"></script><script src="oryon1.js"></script><script src="notes.js"></script><script src="veille.js"></script><script src="strong.js"></script><script src="picker.js"></script>
 <script src="renderer.js"></script><script src="tester.js"></script><script src="order.js"></script>
 <script src="pieces.js"></script>
 <script src="welcome.js"></script><script src="names.js"></script><script src="hand.js"></script>
-<script src="appname.js"></script><script src="desk.js"></script><script src="shelf.js"></script><script src="agent.js"></script><script src="ouie.js"></script><script src="mavoix.js"></script><script src="showroom.js"></script><script src="atelier.js"></script>
+<script src="appname.js"></script><script src="desk.js"></script><script src="shelf.js"></script><script src="agent.js"></script><script src="ouie.js"></script><script src="mavoix.js"></script><script src="showroom.js"></script><script src="invoque.js"></script><script src="atelier.js"></script>
 <script src="vendor/codemirror.js"></script>
 <script src="projet.js"></script><script src="creer.js"></script>
 <script src="code.js"></script>
-<script src="paint.js"></script>
+<script src="plan.js"></script><script src="meubles.js"></script><script src="chantier.js"></script><script src="decor.js"></script><script src="editeur.js"></script><script src="plan3d.js"></script><script src="paint.js"></script>
 <script src="views.js"></script>
-<script src="demo.js"></script>
+<script src="demo.js"></script><script src="spheres.js"></script><script src="serveur.js"></script><script src="crieur.js"></script>
 </body>
 </html>

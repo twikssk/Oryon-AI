@@ -1,11 +1,13 @@
 // Les objets 3D de l'utilisateur : glisser un fichier pour l'ajouter, la liste, et le crédit de l'auteur affiché à l'écran.
 const shelf = (() => {
-  let all = [], last = null; const byId = (id) => all.find((o) => o.id === id), say = (t) => { $('hint').textContent = t; }, plain = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+  let all = [], last = null; const lent = new Map(), byId = (id) => all.find((o) => o.id === id) || lent.get(id)?.o, say = (t) => { $('hint').textContent = t; }, plain = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
   const credit = (o) => [o.author && `par ${o.author}`, o.license].filter(Boolean).join(', ');
   function keep(list) { all = list; scene.things(all); draw(); }
   async function model(id) { // gardé en mémoire tant qu'on n'en demande pas un autre
-    const o = byId(id); if (!o) throw new Error('Objet inconnu.'); const key = id + o.tilt; if (last?.key !== key) last = { key, m: await gltf.parse(await api.objects('read', id), o) }; return last.m;
+    const o = byId(id); if (!o) throw new Error('Objet inconnu.'); const key = id + o.tilt; if (last?.key !== key) last = { key, m: Object.assign(await gltf.parse(lent.get(id)?.bytes || await api.objects('read', id), o), { flat: !!o.view }) }; return last.m;
   }
+  // Une image encadrée, faite pour cette fois : elle ne va pas dans « Mes objets 3D »
+  let count = 0; function lend(o, bytes) { const id = 'vue' + ++count; if (lent.size > 5) lent.delete(lent.keys().next().value); lent.set(id, { o: { ...o, id, tilt: 0, any: true, view: true }, bytes }); return lent.get(id).o; }
   async function add(file) {
     if (!file) return; $('objMsg').textContent = ''; say('J’ouvre ton objet 3D…'); let o = null; const had = new Set(all.map((q) => q.id));
     try {
@@ -33,5 +35,5 @@ const shelf = (() => {
   // Le nom de l'auteur reste à l'écran avec son objet : la plupart des licences le demandent.
   const sign = (s = orb.vehicle) => { const o = s?.kind === 'objet' && byId(s.seed), t = o ? credit(o) : ''; $('credit').textContent = t ? `${o.name}, ${t}${s.color || globalThis.atelierTouched?.() ? ' (modifié)' : ''}` : ''; }; orb.onvehicle = sign;
   api.objects('list').then(keep, console.error);
-  return { model, add, byId, all: () => all, refresh: async () => keep(await api.objects('list')), credit: () => sign() };
+  return { model, lend, add, byId, all: () => all, refresh: async () => keep(await api.objects('list')), credit: () => sign() };
 })();

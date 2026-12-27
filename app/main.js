@@ -8,7 +8,7 @@ const os = require('os');
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 const OLLAMA = 'http://127.0.0.1:11434';
 const EDITION = require('./edition.js'), LOCAL = 'qwen3.5:9b';
-const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: false, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
+const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: true, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
 
 const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), music = require('./music.js');
 const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js');
@@ -419,6 +419,12 @@ const suivi = require('./suivi')({ read: () => JSON.parse(fs.readFileSync(file('
   try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: settings.name || 'Oryon', body: m.alert }); n.on('click', () => { win.show(); win.focus(); }); n.show(); } } catch (e) { console.error('notification', e.message); }
 } });
 ipcMain.handle('trade', (_e, action, v) => (action === 'do' ? suivi.act(v || {}) : suivi.state()));
+ipcMain.handle('plan', async (_e, prompt) => { // le plan 3D d'un objet : le modèle choisi, ou le meilleur disponible en Automatique
+  const p = String(prompt || '').slice(0, 20000), base = await localBase().catch(() => ''), line = settings.model && settings.model !== 'auto' ? [settings.model] : [...(models.hasKey() ? strong.line('code', await models.usable()).slice(0, 2).map(strong.full) : []), base].filter(Boolean); if (!line.length) throw new Error('aucun modèle');
+  let last; for (const model of line) { try { const t = await models.draft({ model, prompt: p }); if (t) return t; } catch (e) { last = e; console.error('plan', model, e.message); } } throw last || new Error('réponse vide');
+});
+ipcMain.handle('apparition', (e, action, v) => { objects.init(file('objets')); return require('./apparition.js').handle(action, v, (p) => { if (!e.sender.isDestroyed()) e.sender.send('garage', p); }, async (name) => { // le nom en anglais, quand Wikipédia ne l'a pas
+  const base = await localBase().catch(() => ''), model = settings.model && settings.model !== 'auto' ? settings.model : base; if (!model) return ''; const t = await Promise.race([models.draft({ model, prompt: `Traduis en anglais ce nom d’objet, en 1 à 4 mots. Réponds seulement par la traduction, sans phrase : ${String(name).slice(0, 80)}` }), new Promise((ok) => setTimeout(() => ok(''), 15000))]); const s = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/[^\p{L}\p{N} '-]/gu, '').trim(); return s.split(' ').length <= 5 ? s : ''; }); });
 ipcMain.handle('comprendre', async (_e, q) => { const t = String(q?.text || '').slice(0, 160); if (!t || requests.size || !settings.model || settings.model === 'auto') return ''; try { return await models.command({ model: settings.model, text: t, screen: String(q.screen || '').slice(0, 300) }); } catch (e) { console.error('comprendre', e.message); return ''; } });
 ipcMain.handle('cours', (_e, action, v) => (action === 'candles' && Object.hasOwn(cours.M, v?.sym) && Object.hasOwn(cours.SPAN, v.span) ? cours.candles(v.sym, v.span) : action === 'price' && Object.hasOwn(cours.M, v) ? cours.price(v) : Promise.reject(new Error('inconnu'))));
 ipcMain.handle('pc', (_e, action, v) => pc.handle(action, v));
@@ -430,6 +436,8 @@ ipcMain.handle('oryon1', async (_e, action, items) => {
   const lines = items.map((c) => JSON.stringify({ titre: String(c.titre || '').slice(0, 200), questions: (c.questions || []).filter((q) => typeof q === 'string').map((q) => q.slice(0, 6000)).slice(0, 40) }));
   try { fs.writeFileSync(r.filePath, lines.join('\n') + '\n', 'utf8'); return { path: r.filePath }; } catch (e) { return { error: `Impossible d’enregistrer : ${e.message}` }; }
 });
+ipcMain.handle('annonces', (_e, action, v) => require('./annonces.js').handle(action, v));
+ipcMain.handle('discord', (e, action, v) => require('./discord.js').handle(action, v, (p) => { if (!e.sender.isDestroyed()) e.sender.send('discord', p); }));
 ipcMain.handle('connect', (_e, action, v) => connect.handle(action, v));
 ipcMain.handle('pics', (_e, action, v) => pics.handle(action, v));
 ipcMain.handle('saveSettings', (_e, next) => {
@@ -458,7 +466,7 @@ ipcMain.handle('update', async (_e, action, value) => {
   return update.status();
 });
 ipcMain.handle('texture', (_e, name) => { if (!/^[a-z]{3,10}$/.test(name)) throw new Error('image inconnue'); return fs.promises.readFile(path.join(__dirname, 'astres', name + '.jpg')); });
-ipcMain.handle('lieu', (_e, name, from) => require('./lieu.js').find(name, from));
+ipcMain.handle('lieu', (_e, name, from, ask) => require('./lieu.js').find(name, from, ask));
 ipcMain.handle('photo', (_e, k, z, x, y) => require('./lieu.js').photo(k, z, x, y).catch(() => null));
 ipcMain.handle('places', async () => JSON.parse(await fs.promises.readFile(path.join(__dirname, 'astres', 'lieux.json'), 'utf8')));
 ipcMain.handle('objects', (_e, action, value) => { objects.init(file('objets')); return objects.handle(action, value); });
@@ -527,6 +535,10 @@ else {
   app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
   app.whenReady().then(() => {
     settings = { ...DEFAULTS, ...readJson('settings.json', {}) };
+    if (/^ky/.test(settings.voiceFr) || settings.natural || !settings.mots) { // les voix « naturelles » essayées en 2.88 sont retirées, leurs fichiers aussi ; les mots qui s'allument sont mis en route une fois
+      if (/^ky/.test(settings.voiceFr)) settings.voiceFr = DEFAULTS.voiceFr; delete settings.natural; if (!settings.mots) { settings.mots = true; settings.titles = true; } writeJson('settings.json', settings);
+      try { for (const n of fs.readdirSync(voiceDir())) if (/^kyutai-(?:pocket-fr|voix-[a-z_]+)(?:\.tmp|\.part)?$/.test(n)) fs.rmSync(path.join(voiceDir(), n), { recursive: true, force: true }); } catch { /* aucun dossier de voix */ }
+    }
     if (/^jarvis$/i.test(settings.name.trim()) && !settings.oryon) settings.name = 'Oryon'; // demandé une fois ; s'il remet Jarvis lui-même plus tard, on n'y touche plus
     if (!settings.oryon) { settings.oryon = true; writeJson('settings.json', settings); }
     if (settings.name === 'TWIKS AI') { settings.name = DEFAULTS.name; writeJson('settings.json', settings); } // ancien nom de l'appli
@@ -542,6 +554,7 @@ else {
     applyShortcut(settings.shortcut);
     tidyPersona();
     start();
+    require('./annonces.js').init({ read: readJson, write: writeJson, notify: () => { if (win && !win.isDestroyed()) win.webContents.send('annonces'); } }); // le bot Discord qui annonce les mises à jour
     setTimeout(() => suivi.start(), 6000); // les positions suivies avant la fermeture
     setTimeout(installVoices, 3000); // laisse d'abord l'appli s'afficher
     update.start((s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); });
@@ -551,6 +564,7 @@ else {
     if (cleaned) return;
     e.preventDefault();
     if (quitting || !mayLeave()) return;
+    require('./presence.js').stop(); // le bot passe hors ligne tout de suite
     await cleanup();
     app.quit();
   });

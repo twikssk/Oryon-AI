@@ -26,13 +26,20 @@ const scene = (() => {
     for (const m of monuments.list) { // les monuments se demandent par leur nom, comme les villes
       const i = places.push({ n: m.n, s: m.s, x: m.x, y: m.y, w: 3, c: 1, mon: m }) - 1; for (const k of [m.n, ...m.k.split('|')]) { const q = flat(k), old = places[names[q]]; if (q && !(old && (old.r || (old.p || 0) > 60))) names[q] = i; }
     }
+    for (const g of globalThis.regions || []) { const known = places[names[flat(g.n)]]; if (known && !known.c && !known.mon) { known.d ||= g.d; for (const k of g.k) names[flat(k)] ??= names[flat(g.n)]; continue; } const i = places.push({ n: g.n, s: g.s, x: g.x, y: g.y, w: g.w, d: g.d }) - 1; for (const k of [g.n, g.s.replace(/^(?:les? |la |l’)/, ''), ...g.k]) { const q = flat(k), old = places[names[q]]; if (q && !(old && (!old.c || (old.p || 0) > 300))) names[q] = i; } }
   };
+  // « c'est où la Patagonie ? » : la réponse, avec les bons petits mots
+  const at = (p) => { const s = p.s || p.n; return s.startsWith('le ') ? 'au ' + s.slice(3) : s.startsWith('les ') ? 'aux ' + s.slice(4) : /^(?:la |l’)/.test(s) ? 'en ' + s.replace(/^(?:la |l’)/, '') : 'à ' + s; };
+  function whereIs(p) {
+    const name = (p.s || p.n).replace(/^./u, (c) => c.toUpperCase()); let d = p.d || ''; if (!d && p.where) d = `dans ${/^\p{Lu}/u.test(p.where) ? 'la zone ' : ''}${p.where}`;
+    if (!d && p.r) { const z = Object.keys(conts).find((k) => conts[k].includes(p.k)), c = z && places.find((q) => q.z === z); d = c ? at(c) : ''; } if (!d && !p.z) { const c = p.r ? null : countryOf(p) || countryAt(p.x, p.y, true); if (c && c.n !== p.n) d = at(c); } return d ? `${name}, c’est ${d}.` : `Voilà ${p.s || p.n}.`;
+  }
   if (typeof window !== 'undefined') window.api.places().then(load, console.error);
-  const GO = /\b(?:montre[rsz]?|affiche[rsz]?|(?:fai[ts]?|faire) (?:a )?(?:apparai?t?re|apparait|paraitre|voir)|zoom(?:e[rsz]?)?|survole[rsz]?|localise[rsz]?|situe[rsz]?|show(?: me)?|ou est|ou sont|ou se (?:trouve(?:nt)?|situe(?:nt)?)|where is|va|vas|aller|allons|emmene[rsz]?|direction)\b/g;
-  const LIGHT = /^(?:va|vas|aller|allons|emmene|direction|ou|where)/; // verbes trop courants : seulement si la phrase ne dit rien d'autre
+  const GO = /\b(?:montre[rsz]?|affiche[rsz]?|(?:fai[ts]?|faire) (?:a )?(?:apparai?t?re|apparait|paraitre|voir)|zoom(?:e[rsz]?)?|survole[rsz]?|localise[rsz]?|situe[rsz]?|show(?: me)?|(?:c est|ca se trouve|ca se situe|elle est|il est|c est situe) ou(?: que? (?:c est|se trouve(?:nt)?|se situe(?:nt)?))?|dans quel pays (?:est|sont|se trouve(?:nt)?|se situe(?:nt)?)|ou est(?: situee?)?|ou sont|ou (?:se|ce) (?:trouve(?:nt)?|situe(?:nt)?)|where is|va|vas|aller|allons|emmene[rsz]?|direction)\b/g;
+  const LIGHT = /^(?:va|vas|aller|allons|emmene|direction|ou|where|c est|ca se|elle est|il est|dans quel)/, ASKED = /(?:^| )ou(?: |$)|^dans quel pays|^where/; // verbes trop courants : seulement si la phrase ne dit rien d'autre
   const SMALL = new Set('moi nous voir ou est sont se trouve trouvent situe a au aux en sur dans vers la le les l du de des d carte pays ville region continent ile the to in on of map'.split(' '));
   const ARTICLE = new Set('la le les l du des'.split(' '));
-  const ON_MAP = /^(?:(?:sur|la|le|une|un|terre|globe|carte|planete|mappemonde|du|monde|on|the|map|earth|stp|svp|s|il|te|plait|please|merci|maintenant|oryon|orion|ici) ?)*$/;
+  const ON_MAP = /^(?:(?:sur|la|le|une|un|terre|globe|carte|planete|mappemonde|du|monde|on|the|map|earth|stp|svp|s|il|te|plait|please|merci|maintenant|oryon|orion|ici|exactement|au juste|dans|deja) ?)*$/;
   // Cherche un lieu au début de « words », après les petits mots. Renvoie [lieu, mots restants].
   function find(words, land) { // land : pays et régions seulement
     for (let s = 0; s < words.length; s++) {
@@ -63,6 +70,7 @@ const scene = (() => {
   const codes = (p) => (p === WORLD ? Object.values(conts).flat() : p.z ? conts[p.z] : p.r ? [p.k] : Object.keys(caps).filter((k) => near(p, caps[k], p.w * 0.55)));
   const capital = (k, main) => caps[k] && { ...caps[k], n: caps[k].n.replace(/^la C/, 'C'), main };
   // Points à poser : la capitale, les capitales, ou les plus grandes villes bien réparties
+  const spotted = (p) => !p.r && !p.z && p !== WORLD && Number.isFinite(p.y); // une région, un lac, un désert : pas de frontières, donc son nom sur le globe
   function marksFor(what, p) {
     if (!p) return [];
     if (what === 'capitales') return codes(p).map((k) => capital(k, p.r)).filter(Boolean).sort((a, b) => b.p - a.p);
@@ -72,7 +80,7 @@ const scene = (() => {
       for (const c of all) { if (list.length >= most) break; if (!list.some((q) => near(q, c, gap))) list.push({ n: c.n, y: c.y, x: c.x, p: c.p }); }
       return list;
     }
-    return p.c ? [{ n: p.n, y: p.y, x: p.x, main: true }] : [];
+    return p.c || spotted(p) ? [{ n: p.n, y: p.y, x: p.x, main: true }] : [];
   }
   // « montre-moi la capitale du Japon », « les capitales d'Europe », « les villes »
   const TOWNS = /\b(?:(?:la |sa |quelle est la |c est quoi la )?(capitale)|(?:toutes |tous )?(?:les |ses |des )?(?:principales |grandes |plus grandes |autres )?(capitales|villes|cites))\b/;
@@ -96,22 +104,65 @@ const scene = (() => {
   // Un village ou une ville que la liste ne connaît pas : cherché dans le monde entier. « zoome sur Saint-Dié-des-Vosges », « montre-moi le village de Riquewihr »
   function seekOf(text, n) {
     if (n.length > 90 || !text) return null; const t = text.trim().replace(/[’`]/g, "'").replace(/[ .!?]+$/, '').replace(/[ ,]+(?:s'il te pla[iî]t|stp|please|en 3 ?d|en trois d)$/i, ''), earth = orb.body === 'terre';
-    const m = t.match(/^(?:(?:ok|bon|allez|et|maintenant|oryon|orion|tu peux|peux-tu|on)[ ,]+)*(zoome?r?|survole[rz]?|localise[rz]?|situe[rz]?|vas?|aller|allons|emm[eè]ne|direction|descends?|entre|plonge|visite|montre[rz]?|affiche[rz]?|o[uù] (?:est|se trouve|se situe))(?:[- ](?:moi|nous))?[ ,]+(.{2,60})$/i); if (!m) return null;
+    const m = t.match(/^(?:(?:ok|bon|allez|et|maintenant|oryon|orion|tu peux|peux-tu|on)[ ,]+)*(zoome?r?|survole[rz]?|localise[rz]?|situe[rz]?|vas?|aller|allons|emm[eè]ne|direction|descends?|entre|plonge|visite|montre[rz]?|affiche[rz]?|(?:c'est|[cç]a se trouve|[cç]a se situe) o[uù]|o[uù] (?:est|se trouve|se situe))(?:[- ](?:moi|nous))?[ ,]+(.{2,60})$/i); if (!m) return null;
     let name = m[2], sure = false; const verb = flat(m[1]), kind = name.match(/^(?:(?:sur|dans|[aà]|au|vers|pour) )?(?:le |la |mon |ma |l')?(?:petit |petite )?(?:village|ville|commune|bourg|hameau|lieu[- ]dit)(?: de la| de| du| des)?(?: d')?[ ]+(.+)$/i) || name.match(/^(?:(?:sur|dans|[aà]|au|vers|pour) )?(?:le |la )?(?:village|ville|commune|bourg|hameau) d'(.+)$/i); if (kind) { name = kind[1].replace(/^d'/i, ''); sure = true; }
     const small = name.match(/^(?:sur|dans|[aà]|au|aux|en|vers|jusqu'[aà]) (.+)$/i); if (small) name = small[1]; else if (/^(?:vas?|aller|allons|descend|entre|plonge|emmene)/.test(verb) && !kind) return null; const cap = /^(?:(?:la|le|les|l'|Saint|Sainte)[ -]?)?\p{Lu}/u.test(name);
     if (name.split(/[ -]/).length > 8 || /\b(?:photos?|images?|vid[ée]os?|recette|code|comment|pourquoi|exemple|musique|voitures?|fen[eê]tre|[ée]cran|page|r[ée]glages?|param[eè]tres|discussion)\b/i.test(name)) return null;
+    const asks = /^(?:c est|ca se) |^ou /.test(verb), LAND = /^(?:(?:la|le|les) |l')?(?:lacs?|monts?|montagnes?|volcan|[iî]les?|mer|oc[ée]an|golfe|d[ée]sert|d[ée]troit|cap|baie|canal|chutes?|for[eê]t|vall[ée]e|fleuve|rivi[eè]re|p[ée]ninsule|archipel|r[ée]gion|province|parc|zone|presqu'[iî]le) .{2,}/i.test(name); if (/^(?:c est|ca se) /.test(verb) || (asks && LAND)) return cap || LAND ? { body: 'terre', seek: name, ask: true, alone: true } : null;
     if (!sure && !cap && !(earth && !/^(?:montre|affiche|ou )/.test(verb) && !/^(?:le|la|les|l'|mon|ma|mes|ton|ta|tes|ce|cette|un|une|des|du) ?/i.test(name))) return null; if (!sure && !earth && /^(?:montre|affiche|visite|entre|ou )/.test(verb)) return null; return { body: 'terre', seek: name, alone: true };
   }
-  async function seek(name) {
+  // Tout le reste : « fais apparaître la Joconde », « montre-moi un ordinateur ». Avec un verbe courant (montre, affiche), il faut un article et un nom de chose : « montre-moi la recette » reste une question.
+  const MAGIC = /^(?:(?:ok|hey|bon|alors|allez|et|maintenant|oryon|orion|tu peux|peux tu|est ce que tu peux|tu pourrais|vas y|je veux que tu|j aimerais que tu|stp|s il te plait|me|m) )*((?:fai[ts]?|faire|fasses)(?: (?:moi|nous))?(?: a)? (?:apparai?t?re|apparait|paraitre|surgir)|transforme[rsz]?(?: (?:toi|te|la sphere|la boule))? en|(?:devien[st]?|devenir)|prend[st]? la forme (?:de|d)|materialise[rsz]?|invoque[rsz]?|(?:fai[ts]?|faire)(?: (?:moi|nous))? voir|(?:je (?:veux|voudrais|peux)|j aimerais)(?: bien)? voir|montre[rsz]?|affiche[rsz]?|show(?: me)?|display)(?: (?:moi|nous|voir))* (.+)$/;
+  const TALK = /^(?:comment|pourquoi|quand|combien|que|qu|qui|quoi|quel\w*|ce|cette|cet|ces|ou|si|mon|ma|mes|ton|ta|tes|son|sa|ses|leurs?|notre|nos|votre|vos|moi|toi|ca|cela|tout|toute|tous|plus|encore|autre|autres|\d+)\b/, NOUN = new RegExp(`\\b(?:${'recettes?|exemples?|listes?|codes?|scripts?|fonctions?|programmes?|html|css|python|javascript|json|sql|site|pages?|sites|fichiers?|dossiers?|documents?|textes?|messages?|mails?|lettres?|cv|poemes?|blagues?|histoires?|phrases?|citations?|idees?|conseils?|astuces?|methodes?|techniques?|formules?|equations?|calculs?|exercices?|tutos?|tutoriels?|resumes?|syntheses?|analyses?|statistiques?|stats|preuves?|schemas?|diagrammes?|graphiques?|courbes?|arguments?|definitions?|traductions?|conjugaisons?|plans?|etapes?|solutions?|reponses?|resultats?|differences?|heure|heures|date|jour|meteo|temps|temperature|calendrier|agenda|discussions?|conversations?|historique|reglages?|parametres?|options?|menus?|aide|commandes?|raccourcis|notes?|erreurs?|bugs?|problemes?|lignes?|valeurs?|donnees|tableaux?(?! .*(?:gogh|picasso|monet|manet|vinci|dali|klimt|munch|rembrandt|vermeer|renoir|cezanne|matisse|botticelli|delacroix|magritte|kahlo|warhol|hopper|hokusai))|actions?|bourse|villes?|villages?|pays|capitales?|suivante?s?|precedente?s?|modeles?(?: 3 ?d)?|.* (?:a vendre|d occasion|pas chere?)|lumiere|medecin|cours|prix|actualites?|actus?|news|infos?|informations?|details?|scores?|matchs?|classements?|itineraires?|trajets?|chemin|route|carte|musiques?|chansons?|sons?|videos?|films? a|paroles|photos?|images?|dessins?|ecrans?|fenetres?|notifications?|batterie|performances?|version|suite|debut|fin|cote|facon|maniere|sens|chose|choses|truc|trucs|gens|bon|bonne|meilleure?s?|moyens?|vie|amour|sphere|noyau|boule|onglets?|boutons?|barre|texture|police|couleurs?|tour|demo|garage|voitures? disponibles'}|test|tests)\\b`);
+  // « C'est quoi la Joconde ? », « qu'est-ce qu'un hamster », « c'est qui Napoléon », « parle-moi de Mozart » : ça apparaît, et c'est raconté à voix haute
+  const ASKS = /^(?:(?:ok|hey|bon|et|alors|dis|dis moi|oryon|orion|tu peux me dire|tu sais|en fait|au fait|mais) )*(c est quoi|c est qui|c etait quoi|c etait qui|qu est ce que c est(?: qu(?:e|oi)?)?|qu est ce que?|qu est ce qu|qui est(?: ce(?: que)?)?|qui etait|tu (?:connais|sais (?:c est )?qui est|sais qui c est)|est ce que tu connais|connais tu|(?:explique|dis)(?: moi)? (?:ce qu est|ce que c est que?|c est quoi|qui est|c est qui)|ce que c est que?|(?:parle|parler)(?: (?:moi|nous))? (?=(?:de |du |des |d )))\s*(.+)$/, US = /^(?:je|tu|il|elle|on|nous|vous|ils|elles|te|me|se|y|en|lui|eux|a|au|aux|dans|sur|pour|avec|bien|mieux|le mieux|la mieux|le plus|la plus|ta|toi|moi|ces?|cet(?:te)?|ca|cela|qui|que|quoi)\b/, BY = 'ecrans?|fenetres?|cartes?|routes?|photos?|musiques?|videos?|tableaux?|boutons?|barres?|images?|sons?|batteries?|calendriers?|chansons?|films?';
+  const AGAIN = /^(?:(?:ok|oui|et|super|cool|d accord|vas y|bah|allez|oryon|orion|tu peux|peux tu|tu pourrais|est ce que tu peux|je veux que tu|stp) )*(?:(?:m |nous |me )?en (?:dire|dis|raconter?|apprendre) (?:un peu |encore )?(?:plus|davantage)|(?:dis|dit|raconte|parle|donne)(?: (?:moi|m|nous))?(?: en)? (?:un peu |encore )?(?:plus|davantage)|(?:(?:donne|dis)(?: (?:moi|m en))? )?(?:plus de|plus d|d autres|encore des) (?:infos?|informations?|details?)|(?:raconte|dis|lis|donne)(?: moi)? (?:la suite|encore)|continue(?: (?:a|de) (?:lire|raconter|parler))?|la suite|quoi d autre|developpe|(?:j|je) (?:veux|voudrais|aimerais) en savoir (?:un peu )?plus|en savoir plus)(?: (?:sur|a propos de?) (?:lui|elle|ca|eux|cet?t?e? \w+))?(?: (?:stp|s il te plait))*$/;
+  // « Kji e Rimka » : le début mal entendu (ou écrit vite) de « c'est qui Rimka »
+  const BLUR = /^(?:(?:et|ok|bon|alors|oryon|orion|dis|dis moi) )?(?:(?:qui|ki|kji|kj|khi|kui|qi|key|guy|gui|ce ?ki|se ?ki|ces? ki) (?:e|es|et|ai|ait|hait|eh|he|est|c|c est|s est)|(?:c|s|ce|se|ces|ses|cet|cette|sait|set|cest|c est|s est|c e|c et|t es|tes) (?:qui|ki|kji|khi|key|qi)|(?:cest|cet|set|sai|ce|se)(?:qui|ki)|(?:tu|t) (?:conais?|connai|conait|connait|connaient|conaît|cone))$/;
+  function clear(text) {
+    if (ASKS.test(flat(text)) && !/^(?:qui|c) (?:es|et|e) /.test(flat(text))) return text; const w = text.trim().split(/\s+/); for (let k = Math.min(5, w.length - 1); k > 0; k--) { const rest = w.slice(k), r = flat(rest.join(' ')); if (rest.length < 4 && r.length > 2 && !/^(?:la|ici|les?|des?|du|un|une|venu|parti|fait|dit|mort|bon|vrai|possible|pour|sur|dans)\b(?! \w)|^(?:venu|parti|fait|dit|mort|en) /.test(r) && !US.test(r) && !TALK.test(r) && BLUR.test(flat(w.slice(0, k).join(' ')))) return `c'est qui ${rest.join(' ')}`; } return text;
+  }
+  function aboutOf(text, n) {
+    if (AGAIN.test(n) && globalThis.invoque?.more && !(typeof current !== 'undefined' && current)) return { body: '', any: { about: true, more: true }, alone: true };
+    text = clear(text.replace(/œ/g, 'oe').replace(/Œ/g, 'Oe')); n = flat(text); if (!globalThis.invoque?.explain || n.length > 90) return null; const m = n.match(ASKS); if (!m) return null; const who = /\bqui\b|conna/.test(m[1]) && !/^qu est/.test(m[1]); let rest = m[2].replace(/ (?:stp|svp|s il te plait|please|deja|exactement|au juste|en fait|en gros)$/, '').replace(/^(?:de (?=la |l )|de |d )/, ''); if (/^(?:du|des) /.test(rest) && /^parle/.test(m[1])) rest = rest.replace(/^du /, 'le ').replace(/^des /, 'les ');
+    const art = rest.match(/^(une?|le|la|les|l|des) /), bare = rest.slice(art?.[0].length || 0).trim(); if (bare.length < 2 || US.test(rest) || /^(?:la|ici)$/.test(rest) || (!/^\d+ [a-z]{3,}/.test(bare) || /^c est quoi/.test(m[1])) && (TALK.test(rest) || TALK.test(bare)) || (/conna/.test(m[1]) && /^(?:une?|des|du) /.test(rest)) || bare.split(' ').length > (art ? 6 : 4) || /\b(?:que|qui|quand|comment|pourquoi|parce|dont|ou|entre|ici|mon|ma|mes|ton|ta|tes|notre|votre|ce|cette|ca|toi|moi|il|elle|tu|je|on)\b/.test(bare)) return null;
+    if (NOUN.test(bare.replace(/^tours? (?=\w)/, '')) && !(/^une?$/.test(art?.[1] || '') && new RegExp(`^(?:${BY})(?: |$)`).test(bare)) || /^(?:probleme|question|difference|mieux|pire|meilleur|but|objectif|interet|avis|nom|capitale|numero|adresse|mot de passe|role|reste|total|rapport|risque|delire|soucis?|mission|projet|menu|plat|gateau)\b/.test(bare) && !/^une?$/.test(art?.[1] || '')) return null;
+    if (!art && !who && !/^parle/.test(m[1]) && !/^c e/.test(m[1])) return null; const src = text.replace(/[’`]/g, "'").replace(/[?.!…\s]+$/, '').split(/\s+/), k = src.findIndex((x, i) => i > 0 && flat(x).split(' ').includes(bare.split(' ')[0]) && flat(src.slice(i).join(' ')).replace(/^(?:qu |l |d |de l )+/, '').startsWith(bare)), name = k > 0 ? src.slice(k, k + 9).join(' ').replace(/^(?:qu'|l'|d')+/i, '').replace(/[,;:]+$/, '') : bare; let q = name; while (flat(q).length > bare.length && q.includes(' ')) q = q.slice(0, q.lastIndexOf(' '));
+    if (!art && !who && !/\p{Lu}|\d/u.test(q) && bare.split(' ').length > 2) return null; return { body: '', any: { about: true, who, ask: text.trim().slice(0, 120), q: q.slice(0, 80), said: (art ? (art[1] === 'l' ? "l'" : art[1] + ' ') : '') + q }, alone: true };
+  }
+  function anyOf(text, n) {
+    text = text.replace(/œ/g, 'oe').replace(/Œ/g, 'Oe'); n = flat(text); if (!globalThis.invoque || n.length > 110 || /\bne (?:me |te )?(?:fai|montre|affiche|transforme|devien)/.test(n)) return null; if (invoque.here && /^(?:(?:ok|montre|affiche|mets|donne|cherche|trouve|fais voir|moi|m en|et|en)[rsz]? )*(?:une? )?autres?(?: (?:modele|version|exemplaire|image))?(?: (?:stp|s il te plait))*$/.test(n)) return { body: '', any: { next: true }, alone: true };
+    const out = invoque.here && n.match(/^(?:(?:ok|bon|allez|maintenant|oryon|orion|tu peux) )*(?:(?:enleve|retire|cache|vire|supprime|range|degage)[rsz]?|(?:fai[ts]?|faire) (?:disparaitre|partir))(?: moi)? (?:(?:la|le|les|l|cette|ce|cet) )?(.{1,40}?)(?: (?:stp|s il te plait|maintenant))*$/); if (out && (/^(?:ca|la|le|objet|image|tableau|photo|modele|truc|chose|cadre)$/.test(out[1]) || invoque.named(out[1]))) return { body: '', alone: true };
+    const cut = n.search(/ (?:et|puis) (?=(?:dis|raconte|explique|parle|donne|quel|combien|c est|qu |pourquoi|comment)\b)/), q = (cut < 0 ? n : n.slice(0, cut)).replace(/(?: (?:stp|svp|s il te plait|please|maintenant|a l ecran|sur l ecran|au milieu|au centre))+$/, ''), m = q.match(MAGIC); if (!m) return null; const weak = /^(?:je |j |montre|affiche|show|display|devien|devenir|fai[ts]?(?: (?:moi|nous))? voir|faire(?: (?:moi|nous))? voir)/.test(m[1]); let rest = m[2], mode = '';
+    if (/\b(?:en 3 ?d|en trois d)$/.test(rest)) { mode = '3d'; rest = rest.replace(/ en (?:3 ?d|trois d)$/, ''); } const pic = rest.match(/^(?:une? |la |l |des )?(?:vraie )?(?:photos?|images?) (?:de |du |des |d )(.+)$/); if (pic) { mode = 'photo'; rest = pic[1]; } const art = rest.match(/^(?:une?|le|la|les|l|des|du|d|the|an?|de la|de l) /); if (TALK.test(rest.slice(art?.[0].length || 0)) || TALK.test(rest)) return null; const bare = rest.slice(art?.[0].length || 0).trim();
+    if (bare.length < 2 || bare.split(' ').length > (weak ? 5 : 8) || NOUN.test(bare) && (weak || /^(?:code|script|recette|html|python|texte|message)/.test(bare)) && !pic) return null; const named = !art && /^(?:\p{Lu}[\p{L}\d'’.$-]*|\d+)(?: (?:\p{Lu}|\d|de |la |le )[\p{L}\d'’.$-]*){0,3}$/u.test(text.trim().replace(/[.!?…]+$/, '').split(/\s+/).slice(-bare.split(' ').length).join(' ')); if (weak && !art && !pic && mode !== '3d' && !named) return null; if (/\b(?:qui|que|dont|pour|avec lequel|comment|parce)\b/.test(bare) && weak) return null;
+    // le nom d'origine, avec ses accents
+    const src = text.replace(/[’`]/g, "'").replace(/[.!?…]+\s*$/, '').split(/\s+/), first = bare.split(' ')[0], i = src.findIndex((x, k) => k > 0 && flat(x).split(' ').includes(first) && flat(src.slice(k).join(' ')).replace(/^(?:l|d) /, '').startsWith(bare)); let name = bare; if (i > 0) { let k = i, got = ''; while (k < src.length && flat(got).replace(/^(?:l|d) /, '').length < bare.length) got += (got ? ' ' : '') + src[k++]; name = got.replace(/^[ld]'/i, '').replace(/[,;:]+$/, ''); }
+    return { body: '', any: { q: name.slice(0, 80), mode, lone: !art && !pic }, alone: cut < 0 };
+  }
+  // « Oui, tu peux me montrer », « montre-la-moi sur le globe » : le lieu dont on vient de parler dans la discussion
+  const POINT = /^(?:(?:oui|ouais|ok|okay|vas y|d accord|bah|ben|stp|super|carrement|volontiers|alors|et|oryon|orion|bien sur|je veux bien|avec plaisir) )*(?:(?:tu (?:peux|pourrais)|peux tu|est ce que tu peux|je veux que tu|j aimerais que tu|je veux) )?(?:(?:me|nous|m|la|le|les|l) )*(?:montre[rsz]?|affiche[rsz]?|situe[rsz]?|localise[rsz]?|fai[st] voir|faire voir|voir)(?: (?:moi|nous|la|le|les|ca|cela|ou c est|ou ca se trouve|ou elle est|ou il est))*(?: (?:sur|dans) (?:la|le|une|un|ta|ton) (?:carte|globe|terre|planete|mappemonde))?(?: (?:stp|s il te plait|maintenant))*$|^(?:(?:et|oui|ok) )*(?:sur|dans) (?:la|le|une|un|ta|ton) (?:carte|globe|mappemonde)(?: (?:stp|alors))*$/;
+  function pointOf(n) {
+    if (n.length > 80 || !POINT.test(n) || typeof current === 'undefined' || !current?.messages?.length) return null;
+    for (const m of current.messages.filter((x) => x.content).slice(-8).reverse()) {
+      const w = String(m.content).replace(/œ/g, 'oe').split(/[^\p{L}\d’'-]+/u).flatMap((x) => x.split(/[’'-]/)).filter(Boolean); if (POINT.test(flat(m.content))) continue; let best = null;
+      for (let i = 0; i < w.length; i++) for (let k = Math.min(5, w.length - i); k > 0; k--) { const l = w.slice(i, i + k), q = flat(l.join(' ')); if (q.length < 4 || SMALL.has(flat(l[0])) || !/^\p{Lu}/u.test(l.find((x) => !SMALL.has(flat(x))) || '')) continue; const p = places[names[q]]; if (!p || (p.c && !p.mon && (p.p || 0) < (m.role === 'user' ? 0 : 80))) continue; if (!best || (best.p.c && !p.c && !best.p.mon && i - best.i < 12)) best = { p, i }; i += k - 1; break; }
+      if (best) return best.p.mon ? { body: 'terre', dive: best.p, alone: true, ask: true } : { body: 'terre', place: best.p, alone: true, ask: true };
+    } return null;
+  }
+  async function seek(name, ask) {
     const mine = ++count; let p; const h = document.getElementById('hint'); h.textContent = `Je cherche ${name}…`;
-    try { const v = orb.view; p = await api.lieu(name, city.at ? { lat: city.at.y, lon: city.at.x } : v && v.size > 1.5 ? { lat: v.lat, lon: v.lon } : null); } catch (e) { console.error(e); return 'Je n’arrive pas à chercher ce lieu. Vérifie ta connexion Internet.'; }
-    if (mine !== count) return ''; if (!p) return `Je ne trouve pas « ${name} » sur la carte.`; return (await dive({ ...p, c: 1 })) ? `Voilà ${p.n}${p.where ? `, ${p.where}` : ''}.` : OFFLINE;
+    try { const v = orb.view; p = await api.lieu(name.replace(/^(?:la |le |les |l['’])(?=lac |mont |ile |île |mer |golfe |d[ée]sert |d[ée]troit |cap |zone )/i, ''), city.at ? { lat: city.at.y, lon: city.at.x } : v && v.size > 1.5 ? { lat: v.lat, lon: v.lon } : null, !!ask); } catch (e) { console.error(e); return 'Je n’arrive pas à chercher ce lieu. Vérifie ta connexion Internet.'; }
+    if (mine !== count) return ''; if (!p && ask) { h.textContent = ''; return { none: true }; }
+    if (p?.wide) { const q = { n: p.n, y: p.y, x: p.x, w: p.wide, d: p.d }; diving++; city.leave(); if (!(await orb.show({ ...q, inside: q.w <= 7 ? countryAt(q.x, q.y) : null }))) return OFFLINE; wanted = ''; orb.marks([{ n: q.n, y: q.y, x: q.x, title: true }]); return p.d ? `${p.n} : ${p.d}.` : `Voilà ${p.n}.`; }
+    if (!p) return globalThis.invoque ? invoque.run({ q: name.replace(/^(?:la |le |les |l')/i, '') }) : `Je ne trouve pas « ${name} » sur la carte.`; return (await dive({ ...p, c: 1 })) ? `Voilà ${p.n}${p.where ? `, ${p.where}` : ''}.` : OFFLINE;
   }
   function whereTo(n) {
+    const tail = n.match(/^(?:(?:et|ok|oryon|orion|dis|dis moi|alors) )*(.{3,50}?) (?:c est|ca se trouve|ca se situe|se trouve|se situe|est|sont|elle est|il est|c est situe) ou(?: (?:exactement|au juste|sur la carte|sur le globe|dans le monde|deja|stp))*$/), hit0 = tail && find(tail[1].split(' ')); if (hit0 && !hit0[1]) return hit0[0].mon ? { body: 'terre', dive: hit0[0], alone: true } : { body: 'terre', place: hit0[0], alone: true, ask: true };
     for (const m of n.matchAll(GO)) {
       const hit = find(n.slice(m.index + m[0].length).trim().split(' ')); if (!hit) continue;
       const alone = LEAD.test(n.slice(0, m.index).trim()) && ON_MAP.test(hit[1]); if (!alone && LIGHT.test(m[0])) continue;
-      return hit[0].mon || (hit[0].c && /^zoom/.test(m[0])) ? { body: 'terre', dive: hit[0], alone } : { body: 'terre', place: hit[0], alone };
+      return hit[0].mon || (hit[0].c && /^zoom/.test(m[0])) ? { body: 'terre', dive: hit[0], alone } : { body: 'terre', place: hit[0], alone, ...(alone && ASKED.test(m[0]) && { ask: true }) };
     }
     if (orb.place) { // déjà au-dessus d'un pays : « et l'Italie ? », « maintenant Tokyo »
       if (/^(?:(?:ok|et|maintenant) )*(?:de ?zoo?me?[rsz]?|des zoo?ms?|recule[rsz]?|eloigne[rsz]?|vue d ensemble|zoom out|p?rend[st]? du recul)\b/.test(n)) return { body: 'terre', alone: true };
@@ -205,7 +256,12 @@ const scene = (() => {
   // « dessine-moi un dragon », « crée une image de… » : dans l'espace Images. Le texte d'origine est gardé, avec ses accents.
   const PICTURE = 'images?|photos?|illustrations?|dessins?|peintures?|affiches?|posters?|logos?|fonds? d.[ée]crans?|pictures?|drawings?';
   const DRAW = new RegExp(`^(?:(?:ok|bon|allez|oryon|orion|stp|s.il te pla[iî]t|tu peux|peux[- ]tu|est[- ]ce que tu peux|je veux que tu|can you|please)[ ,]+)*(?:(?:me |m.)?(?:dessine[rsz]?|peins|peindre|draw)(?:[- ](?:moi|nous|me))? (?:${PICTURE}[ ,:]+(?:de |d.|du |des |of )?)?|(?:me )?(?:g[ée]n[èée]re[rsz]?|cr[ée]{1,2}[rsz]?|fai[ts]|faire|fabrique[rsz]?|imagine[rsz]?|generate|create|make)(?:[- ](?:moi|nous|me))? (?:une?|des|an?|the)? ?(?:nouvelle |belle |petite )?(?:${PICTURE})(?: (?:de |d.|du |des |avec |of |with )|[ ,:]+(?:de |d.)?))(.{2,})$`, 'i');
+  // « fais-moi un plan 3D d'une maison de 100 m² » : dans Images, onglet Plan 3D
+  function planOf(text) {
+    const n = flat(text); if (/\b(?:code|script|programme|python|html|comment|pourquoi)\b/.test(n)) return null; if (!/\b(?:plans?|maquettes?) (?:en )?3 ?d\b|\bmodeles? 3 ?d (?:de|d)\b|\bplans? (?:de|d|pour|du) (?:un |une |ma |mon |la |l )?(?:\w+ )?(?:maison|villa|appart\w*|studio|chalet|loft|duplex)\b/.test(n)) return null; const m = n.match(/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux|je voudrais|j aimerais|il me faut) )*(?:(?:me |m )?(?:fais|fait|faire|cree|creer|dessine[rsz]?|genere[rsz]?|montre[rsz]?|prepare[rsz]?|construis|construire|modelise[rsz]?|ouvre[rsz]?|imagine[rsz]?)(?: (?:moi|nous))? )?(?:(?:un|une|le|la|les|des) )?(?:nouveau |nouvelle )?(?:plans?|maquettes?|modeles?)\b/); if (!m) return null; return { body: '', image: '', plan: /^(?:.*\b)?(?:plans?|maquettes?|modeles?)(?: en)?(?: 3 ?d)?$/.test(n) ? '' : text.trim(), alone: true };
+  }
   function imageOf(text) {
+    const pl = planOf(text); if (pl) return pl;
     const t = text.trim().replace(/[’`]/g, "'").replace(/\s+/g, ' '), m = t.match(DRAW), n = flat(text);
     if (m && !/\b(?:tableau|sch[ée]ma|diagramme|graphique|plan|code|script|fonction)\b/i.test(m[1].slice(0, 25)) && !/^(?:(?:mieux|bien|pas|plus|comment|quoi|ça)\b|\W)/i.test(m[1])) { const kind = t.slice(0, t.length - m[1].length).match(new RegExp(`(${PICTURE})[ ,:]+(?:de |d.|du |des |avec |of |with )?$`, 'i')), lead = kind && !/^(?:image|picture)/i.test(kind[1]) ? kind[0].replace(/[ ,:]+$/, ' ') : ''; return { body: '', image: (lead + m[1]).replace(/[ ,]*(?:s'il te pla[iî]t|stp|please)?[ .!?]*$/i, '').trim(), alone: true }; }
     if (/^(?:(?:ok|bon|allez|maintenant|oryon|orion|tu peux) )*(?:ouvre[rsz]?|ouvrir|passe[rsz]?|va|affiche[rsz]?|montre[rsz]?|open)(?: (?:moi|toi|en|dans|sur|a|la|le|l))* ?(?:partie|mode|espace|page|onglet) (?:des |d |de )?(?:images?|dessins?)(?: (?:stp|maintenant))*$/.test(n)) return { body: '', image: '', alone: true };
@@ -218,8 +274,37 @@ const scene = (() => {
     const l = String(text || '').split(/(?<=[.!?…])\s+/).filter((x) => flat(x)); if (l.length < 2 || l.length > 5) return text; const a = flat(l[0]); if (a.length < 6) return text;
     return l.slice(1).every((x) => { const b = flat(x); return b === a || a.startsWith(b); }) ? l[0] : text;
   }
-  function order(text) { // d'abord la phrase telle quelle, puis ses synonymes
-    text = once(text);
+  // ---------- plusieurs demandes dans une phrase ----------
+  // « coupe la musique et lance YouTube », « ouvre Discord, Steam et Fortnite » : on coupe la phrase, et chaque morceau doit être une vraie commande
+  const ACT = '(?:ouvr|lanc|demarr|ferm|quitt|coup|arret|stopp?|mets?\\b|mettre|remet|enlev|retir|vir|cach|affich|montr|fais\\b|fait\\b|faire|baiss|mont|augment|eteins|allum|verrouill|reduis|agrandi|deplac|jou|zoom|dezoom|pass|chang|active|desactive|reactive|mut|demut|raccroch|rejoin|cliqu|annul|supprim|personnalis|tourn|va\\b|vas\\b|redemarr|cherch|nouvelle)', STARTS = new RegExp(`^(?:(?:ok|bon|allez|apres|ensuite|puis|enfin|aussi|en meme temps|tu peux|peux tu|stp|moi|me|m|maintenant|d abord|egalement|oryon|orion) )*${ACT}`), SAYS = /^(?:(?:ensuite|puis|apres) )*(?:dis|raconte|explique|parle|donne|quel|quelle|quels|quelles|combien|c est|qu est|pourquoi|comment|qui|quand|aide|propose|calcule|traduis|resume)\b/;
+  const CUT = /\s*(?:[,;]\s*(?:et\s+)?(?:puis\s+|ensuite\s+|apr[eè]s\s+)?|[.!?…]+\s+(?:et\s+)?|\s(?:et|puis|ensuite|and|then)\s+(?:(?:puis|ensuite|apr[eè]s|en m[eê]me temps|aussi|then)\s+)?|\s(?:en m[eê]me temps que|tout en)\s+)/i, TOGETHER = /[ ,]+(?:(?:tout )?en m[eê]me temps|[àa] la fois|d'un coup|en une fois)(?=\s*(?:stp|s'il te pla[iî]t)?[.!?\s]*$)/i;
+  const fit = (t) => { const o = one(t); return o && o.alone && !o.seek?.pc && !o.demo && !(o.pc && ['learn', 'forget'].includes(o.pc.act)) && !o.any?.more ? o : null; }, tidy = (t) => t.trim().replace(/^(?:et|puis|ensuite|apr[eè]s|aussi|en m[eê]me temps)\s+/i, '');
+  function split(text) {
+    if (!text || text.length > 240) return null; const n = flat(text); if (/^(?:(?:ok|oryon|orion|fais en sorte que) )*(?:quan[dst]?|si|ecri[st]?|redige|traduis|explique|comment|pourquoi|resume|corrige)\b/.test(n) || !CUT.test(text.trim())) return null;
+    const bits = text.replace(TOGETHER, '').split(CUT).map(tidy).filter((x) => flat(x)); if (bits.length < 2 || bits.length > 10) return null; const l = []; // un morceau sans verbe appartient au précédent : « mets Simon et Garfunkel »
+    let from = 0; const src = text.replace(TOGETHER, ''); for (const b of bits) { const at = src.indexOf(b, from), v = STARTS.test(flat(b)), q = SAYS.test(flat(b)); if (l.length && !v && !q) l.at(-1).to = at + b.length; else l.push({ at, to: at + b.length, q: q && !v }); from = at + b.length; }
+    return { bits, parts: l.map((x) => ({ t: src.slice(x.at, x.to).trim(), q: x.q })) };
+  }
+  // Les verbes à l'infinitif après « tu peux » : « tu peux couper la musique et lancer YouTube »
+  const plain = (t) => t.replace(/^(?:(?:est-ce que )?tu (?:peux|pourrais)|peux[- ]tu|je veux que tu|j'aimerais que tu|il faut que tu)\s+(?:me\s+|m')?/i, '');
+  function several(text) { // chaque morceau a son verbe
+    const s = split(text); if (!s || s.parts.length < 2 || s.parts.length > 6) return null; const cmd = s.parts.map((p) => (p.q ? null : fit(p.t) ? p.t : fit(plain(p.t)) ? plain(p.t) : lists(p.t))); if (cmd.every(Boolean)) return { body: '', multi: cmd.flat(), alone: true };
+    const k = cmd.findIndex((x) => !x); if (k < 1 || !s.parts.slice(k).every((p) => p.q)) return null; return { body: '', multi: cmd.slice(0, k).flat(), rest: true, alone: false }; // « coupe la musique et raconte-moi une blague » : la fin va au modèle
+  }
+  function lists(text) { // un seul verbe pour plusieurs noms : « ouvre Discord, Steam et Fortnite »
+    const s = split(plain(text)); if (!s) return null; const m = s.bits[0].match(/^((?:(?:ok|bon|allez|tu peux|oryon)\s+)*[\p{L}]+(?:[- ](?:moi|nous))?)\s+(.+)$/iu); if (!m || !/^(?:(?:ok|bon|allez|tu peux|oryon) )*(?:ouvr|lanc|demarr|ferm|quitt|montr|affich)/.test(flat(m[1]))) return null;
+    const force = /^(?:compl[eè]tement|vraiment|de force)\s+/i.exec(m[2])?.[0] || '', l = s.bits.map((b, i) => (i ? (STARTS.test(flat(b)) ? b : `${m[1]} ${force}${b}`) : b)); return l.length < 9 && l.every((x) => { const o = fit(x); return o && !o.any && !(o.pc?.seek) || (o?.pc?.seek && globalThis.appName?.known(o.pc.seek)); }) ? l : null;
+  }
+  function order(text) {
+    text = once(text); const o = one(text); if (o?.cry || o?.guild || o?.image != null || o?.plan != null || o?.pc?.act === 'learn' || o?.trade) return o;
+    const m = several(text); if (m && (m.alone || !o)) return m; if (o?.alone) return o; const l = lists(text); return l ? { body: '', multi: l, alone: true } : o || m;
+  }
+  const SEEN = (o) => !!o && !o.pc && !o.music && !o.orbs && !o.guild && !o.cry && !o.chart && o.chat == null; // ce qui prend toute la scène : l'un après l'autre
+  async function both(l) {
+    const out = []; let shown = 0; for (const t of l) { const o = one(t); if (SEEN(o) && shown) await new Promise((r) => setTimeout(r, Math.max(0, 6500 - (Date.now() - shown)))); let r; try { r = await run(t); } catch (e) { console.error(e); } if (SEEN(o)) shown = Date.now(); const say = r?.none ? `Je n’ai rien trouvé pour « ${t} ».` : r?.say || (r ? '' : `Je n’ai pas réussi : « ${t} ».`); if (say) { out.push(say); if (typeof document !== 'undefined' && l.length > 1) { const h = document.getElementById('hint'); if (h) h.textContent = out.join(' '); } } }
+    return out.length > 2 && out.every((x) => x === out[0]) ? out[0] : [...new Set(out)].join(' ') || 'C’est fait.';
+  }
+  function one(text) { // d'abord la phrase telle quelle, puis ses synonymes
     const o = exact(text); if (globalThis.synonymes && text && (!o || (o.car?.brand && !o.car.want))) { const t = synonymes.autos(text, HUE, !!orb.vehicle), r = t && exact(t); if (r?.car && r.alone) return r; } // une marque mal entendue
     if ((o && !o.pc?.seek && !(o.place && /^vire/.test(flat(text)))) || !globalThis.synonymes || !text) return o; for (const t of synonymes.variants(text)) { const r = exact(t); if (synonymes.sure(r)) return r; } return o;
   }
@@ -230,6 +315,9 @@ const scene = (() => {
     if (orb.place && /^(?:(?:et|ok|dans) )*la ville$/.test(n)) return into('entre dans la ville');
     // « lance la démo », « montre-moi une démonstration de tout ce que tu sais faire »
     if ((m = n.match(/^(?:(?:ok|bon|allez|vas y|oryon|orion|stp|tu peux|peux tu|est ce que tu peux) )*(?:(?:relance|lance|demarre|commence|joue|affiche|montre|fai[st]?|faire|start|play|show|arrete|stop|stoppe|coupe|quitte)[rsz]? )?(?:(?:moi|nous|me|toi|en|la|le|une|ta|the|a) )*(?:demo|demonstration|visite guidee)(?: (?:complete|generale|de tout|de l ia|de l appli|de l application|de toute l ia|de toi|d oryon|de tout ce que tu (?:sais|peux) faire|de ce que tu (?:sais|peux) faire|stp|s il te plait|maintenant|please))*$/))) return { body: '', demo: !/\b(?:arrete|stop|stoppe|coupe|quitte)[rsz]?\b/.test(n), alone: true };
+    const cry = globalThis.crieur?.order(text); if (cry) return { body: '', cry, alone: true };
+    const guild = globalThis.serveur?.order(text); if (guild) return { body: '', guild, alone: true };
+    const orbs = globalThis.spheres?.order(n); if (orbs) return { body: '', orbs, alone: true };
     const deal = globalThis.trade?.order(text); if (deal) return { body: '', trade: deal, chart: true, alone: true };
     const chart = globalThis.bourse?.order(n); if (chart) return { body: '', chart, alone: true };
     const now = globalThis.pc?.order(text, true); if (now) return now;
@@ -250,19 +338,24 @@ const scene = (() => {
     if (globalThis.showroom?.shown && /^(?:ferme|quitte)[rsz]?(?: moi)? (?:le |mon )?garage$/.test(n)) return { car: { garage: false }, alone: true };
     const step = (up || ride) && moves(n, ride); if (step) return step;
     if (tour && ride && /^(?:(?:ok|oui|attends) )*(?:stop|pause|arrete(?: toi| la)?|(?:garde|reste sur|j aime bien|je veux) (?:celle|celui|la|cette voiture)(?: (?:ci|la))?)$/.test(n)) return { car: { keep: true }, alone: true };
+    if (globalThis.invoque?.here && /\bautres?\b/.test(n)) { const o = anyOf(text, n); if (o?.any.next) return o; }
     const auto = thingOf(n) || wantOf(n) || carOf(n); if (auto) return auto;
     const deep = up || IN3D.test(n) || ENTER.test(n) ? into(n) : null; if (deep) return deep;
     const sights = tourOf(n); if (sights) return sights;
-    const spot = towns(n) || whereTo(n); if (spot) return spot;
+    const spot = towns(n) || whereTo(n) || pointOf(n); if (spot) return spot;
     if (up && (m = n.match(NEXT))) { const i = TOUR.indexOf(up === 'lune' ? 'terre' : up), back = /prec|avant|prev/.test(m[1]); return { body: TOUR[(i + (back ? TOUR.length - 1 : 1)) % TOUR.length], alone: true }; }
     if (up && (m = n.match(BARE))) return { body: WORDS[m[1]], alone: true };
-    return globalThis.pc?.order(text) || seekOf(text, n);
+    return globalThis.pc?.order(text) || seekOf(text, n) || aboutOf(text, n) || anyOf(text, n);
   }
   const stop = () => { clearInterval(tour); tour = null; };
   let count = 0; const turn = () => count; // change à chaque nouvelle demande
   async function apply(o) {
     count++;
+    if (o.multi) return both(o.multi);
     if (o.demo != null) { if (!o.demo) demo.stop(); else setTimeout(demo.start, 60); return ''; }
+    if (o.cry) return globalThis.crieur.run(o.cry);
+    if (o.guild) return globalThis.serveur.run(o.guild);
+    if (o.orbs) return globalThis.spheres.run(o.orbs);
     if (o.trade) return globalThis.trade.run(o.trade);
     if (o.chart) return globalThis.bourse.run(o.chart);
     if (o.pc) return globalThis.pc.run(o.pc);
@@ -270,9 +363,12 @@ const scene = (() => {
     if (o.code) { views.go('code'); return ''; }
     if (o.chat === false) { $('new').click(); return ''; }
     if (o.music) return tune.run(o.music); if ($('big').open) $('big').close(); globalThis.bourse?.close(); // on demande à voir autre chose
-    if (o.image != null) { views.go('image').then(() => o.image && painter.create(o.image)); return ''; }
+    if (o.plan != null) { painter.setMode('plan'); views.go('image').then(() => o.plan && planner.ask(o.plan, true)); return ''; }
+    if (o.image != null) { painter.setMode('image'); views.go('image').then(() => o.image && painter.create(o.image)); return ''; }
     if (o.sights) return visitAll(o.sights);
-    if (o.seek) return seek(o.seek);
+    if (o.seek) return seek(o.seek, o.ask);
+    if (o.any?.more) return invoque.explain(o.any);
+    if (o.any) { stop(); diving++; if (city.at) city.leave(); return o.any.about ? invoque.explain(o.any) : invoque.run(o.any); }
     if (o.dive) return (await dive(o.dive)) ? `Voilà ${o.dive.s || o.dive.n}${o.dive.mon ? '' : ' en 3D'}.` : OFFLINE;
     if (o.back) { city.rise(); return ''; }
     if (o.move && city.at) { city.move(o.move); return ''; }
@@ -285,7 +381,7 @@ const scene = (() => {
     if (o.place) {
       const p = o.place; if (!(await orb.show(p.r ? (o.towns === 'villes' || (!o.towns && over && !p.c && wanted === 'villes') ? { ...p, w: p.w * 0.66, near: 11 } : o.one && over?.n === p.n ? over : p) : { ...p, inside: p.w <= 7 ? countryAt(p.x, p.y) : null }))) return 'Je n’arrive pas à afficher la Terre sur cette machine.';
       wanted = o.towns || (over && !p.c ? wanted : ''); orb.marks(marksFor(wanted, p)); // en passant d'un pays à l'autre, on garde les villes affichées
-      if (!o.towns) return `Voilà ${p.s || p.n}.`;
+      if (!o.towns) return o.ask ? whereIs(p) : `Voilà ${p.s || p.n}.`;
       const cap = o.one && caps[p.k]; if (o.one) return cap ? cap.say || `La capitale ${of(p)}, c’est ${cap.n}.` : `Je ne connais pas la capitale ${of(p)}.`;
       return p === WORLD ? `Voilà les ${o.towns} du monde.` : o.towns === 'villes' ? `Voilà les grandes villes ${inside(p)}.` : p.r ? `Voilà la capitale ${of(p)}.` : `Voilà les capitales ${inside(p)}.`;
     }
@@ -330,7 +426,7 @@ const scene = (() => {
     if (v.busy) { if (seen) seen.size = 0; return; }
     const reach = Math.min(60, 110 / v.size), here = { y: v.lat, x: v.lon };
     if (seen && Math.abs(Math.log(v.size / seen.size)) < 0.1 && near(here, seen, reach * 0.12)) return;
-    const o = orb.place, main = o?.c ? { n: o.n, y: o.y, x: o.x, main: true } : null, list = main ? [main] : [], gap = reach * 0.055, own = o?.r && !o.moved ? o.k : countryAt(v.lon, v.lat, true)?.k;
+    const o = orb.place, main = o && (o.c || spotted(o)) ? { n: o.n, y: o.y, x: o.x, main: true } : null, list = main ? [main] : [], gap = reach * 0.055, own = o?.r && !o.moved ? o.k : countryAt(v.lon, v.lat, true)?.k;
     if (own && !main) { const top = capital(own); if (top && near(here, top, reach)) list.push(top); }
     // Le pays qu'on regarde d'abord, bien rempli, puis quelques grandes villes autour
     for (const [mine, most, space] of [[true, 24, gap], [false, 32, gap * 2.4]]) for (const c of towns_) { if (list.length >= most) break; if ((c.k === own) === mine && near(here, c, reach) && !list.some((q) => near(q, c, space))) list.push({ n: c.n, y: c.y, x: c.x, k: c.k }); }
@@ -372,8 +468,8 @@ const scene = (() => {
     const m = n.match(SIDE); return m ? { move: MOVES[m[1]], alone: true } : null;
   }
   // Applique l'ordre et renvoie ce qu'il faut en dire, ou null si la phrase n'en contient pas.
-  async function run(text) { const o = order(text); if (o?.plugin) o.text = text; return o && { say: await apply(o) }; }
-  const note = (o) => (o.trade ? 'La demande sur le TP et le SL vient d’être traitée par Oryon.' : o.chart ? 'Les graphiques de trading en direct viennent de s’ouvrir à l’écran.' : o.music ? 'La demande de musique vient d’être faite.' : o.image != null ? 'L’espace Images vient de s’ouvrir.' : o.code ? 'L’espace Coder vient de s’ouvrir.' : o.car?.thing || o.car?.things ? `L’écran affiche maintenant ${o.car.thing ? `l’objet 3D « ${o.car.thing.name} »` : 'les objets 3D'} de l’utilisateur. C’est déjà fait : réponds au reste de la demande.` : o.car?.want && globalThis.showroom && !globalThis.showroom.ready ? 'Le garage vient de s’ouvrir : pour télécharger cette voiture 3D, l’utilisateur doit y coller sa clé Sketchfab. Réponds au reste de la demande.' : o.car?.want && globalThis.showroom ? `Oryon télécharge en ce moment la voiture 3D demandée (${o.car.name}), elle va apparaître à l’écran. Réponds au reste de la demande.` : o.car ? `L’écran affiche maintenant ${o.car.all ? 'des voitures, l’une après l’autre' : 'une voiture en 3D'}, un dessin original et non un modèle de marque. C’est déjà fait : réponds au reste de la demande.` : o.sights ? 'L’écran fait visiter les monuments de la ville en 3D. C’est déjà fait : réponds au reste de la demande.' : o.dive ? `L’écran affiche maintenant ${o.dive.s || o.dive.n} en 3D, avec ses immeubles. C’est déjà fait : réponds au reste de la demande.` : o.back ? 'La vue est revenue au globe.' : o.move ? 'La vue vient de bouger comme demandé.' : o.towns === '' ? 'Les villes viennent d’être retirées du globe. C’est déjà fait : réponds au reste de la demande.' : o.towns ? `L’écran affiche maintenant ${o.towns === 'villes' ? 'les grandes villes' : o.one ? 'la capitale' : 'les capitales'} ${o.place === WORLD ? 'du monde' : of(o.place)} sur le globe terrestre${o.one && caps[o.place.k] ? ` (${caps[o.place.k].say || caps[o.place.k].n})` : ''}. C’est déjà fait : réponds au reste de la demande.` : o.place ? `L’écran survole maintenant ${o.place.s || o.place.n} sur le globe terrestre. C’est déjà fait : réponds au reste de la demande.` : o.body ? `L’écran vient d’afficher ${o.tour || o.system ? 'le système solaire' : LABEL[o.body] + ', avec les planètes du système solaire en orbite autour'}. C’est déjà fait : réponds au reste de la demande.` : 'Les planètes viennent de disparaître de l’écran, la sphère d’énergie est revenue. C’est déjà fait : réponds au reste de la demande.');
+  async function run(text) { const o = order(text); if (o?.plugin) o.text = text; if (!o) return o; const r = await apply(o); return r && typeof r === 'object' ? r : { say: r }; }
+  const note = (o) => (o.multi ? `Oryon vient de faire : ${o.multi.map((t) => `« ${t} »`).join(', ')}. Ne le refais pas et n’en parle pas : réponds seulement au reste de la demande.` : o.any ? `« ${o.any.q || 'un autre modèle'} » va apparaître à l’écran : Oryon s’en occupe. Réponds au reste de la demande.` : o.trade ? 'La demande sur le TP et le SL vient d’être traitée par Oryon.' : o.chart ? 'Les graphiques de trading en direct viennent de s’ouvrir à l’écran.' : o.music ? 'La demande de musique vient d’être faite.' : o.image != null ? 'L’espace Images vient de s’ouvrir.' : o.code ? 'L’espace Coder vient de s’ouvrir.' : o.car?.thing || o.car?.things ? `L’écran affiche maintenant ${o.car.thing ? `l’objet 3D « ${o.car.thing.name} »` : 'les objets 3D'} de l’utilisateur. C’est déjà fait : réponds au reste de la demande.` : o.car?.want && globalThis.showroom && !globalThis.showroom.ready ? 'Le garage vient de s’ouvrir : pour télécharger cette voiture 3D, l’utilisateur doit y coller sa clé Sketchfab. Réponds au reste de la demande.' : o.car?.want && globalThis.showroom ? `Oryon télécharge en ce moment la voiture 3D demandée (${o.car.name}), elle va apparaître à l’écran. Réponds au reste de la demande.` : o.car ? `L’écran affiche maintenant ${o.car.all ? 'des voitures, l’une après l’autre' : 'une voiture en 3D'}, un dessin original et non un modèle de marque. C’est déjà fait : réponds au reste de la demande.` : o.sights ? 'L’écran fait visiter les monuments de la ville en 3D. C’est déjà fait : réponds au reste de la demande.' : o.dive ? `L’écran affiche maintenant ${o.dive.s || o.dive.n} en 3D, avec ses immeubles. C’est déjà fait : réponds au reste de la demande.` : o.back ? 'La vue est revenue au globe.' : o.move ? 'La vue vient de bouger comme demandé.' : o.towns === '' ? 'Les villes viennent d’être retirées du globe. C’est déjà fait : réponds au reste de la demande.' : o.towns ? `L’écran affiche maintenant ${o.towns === 'villes' ? 'les grandes villes' : o.one ? 'la capitale' : 'les capitales'} ${o.place === WORLD ? 'du monde' : of(o.place)} sur le globe terrestre${o.one && caps[o.place.k] ? ` (${caps[o.place.k].say || caps[o.place.k].n})` : ''}. C’est déjà fait : réponds au reste de la demande.` : o.place ? `L’écran survole maintenant ${o.place.s || o.place.n} sur le globe terrestre. C’est déjà fait : réponds au reste de la demande.` : o.body ? `L’écran vient d’afficher ${o.tour || o.system ? 'le système solaire' : LABEL[o.body] + ', avec les planètes du système solaire en orbite autour'}. C’est déjà fait : réponds au reste de la demande.` : 'Les planètes viennent de disparaître de l’écran, la sphère d’énergie est revenue. C’est déjà fait : réponds au reste de la demande.');
   return { FLEET, things, display, turn, order, run, note, load, go, visit, dive, closest, landAt: (lon, lat) => countryAt(lon, lat, true)?.k || '' };
 })();
 if (typeof module !== 'undefined') module.exports = scene;

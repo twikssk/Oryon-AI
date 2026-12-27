@@ -1,7 +1,7 @@
 // Oryon et la machine (processus principal) : ouvrir des applis, régler le son, verrouiller, éteindre, regarder l'écran, chercher dans les dossiers choisis.
 // Le modèle n'a que les outils « fichiers », et seulement dans les dossiers choisis ici. Déplacer et supprimer passent toujours par une fenêtre d'accord.
 const { app, dialog, shell, desktopCapturer, screen, systemPreferences } = require('electron');
-const { spawn, execFile } = require('child_process'), fs = require('fs'), fsp = fs.promises, path = require('path'), objects = require('./objects.js'), names = require('./appname.js');
+const { spawn, execFile } = require('child_process'), fs = require('fs'), fsp = fs.promises, path = require('path'), objects = require('./objects.js'), names = require('./appname.js'), jeux = require('./jeux.js');
 const T = process.env.TWIKS_PC_TEST, WIN = process.platform === 'win32', MAC = process.platform === 'darwin', SYS = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 let win = () => null, box = ''; const init = (w) => { win = w; box = path.join(app.getPath('userData'), 'pc.json'); };
 const flat = names.flat;
@@ -17,7 +17,7 @@ async function consent(what) { // un modèle en ligne ne reçoit fichiers et cap
 const out = (exe, args, ms = 15000) => new Promise((ok, ko) => execFile(exe, args, { windowsHide: true, timeout: ms, maxBuffer: 8e6, encoding: 'utf8' }, (e, o) => (e ? ko(e) : ok(o)))), go = (exe, args) => new Promise((ok, ko) => { const c = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true }); c.on('error', ko); c.unref(); setTimeout(ok, 250); });
 const ps = (code, ms) => out(path.join(SYS, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference='Stop';try{[Console]::OutputEncoding=[Text.Encoding]::UTF8}catch{};${code}`], ms), osa = (s) => out('/usr/bin/osascript', ['-e', s]), many = (t) => { try { const j = JSON.parse(t || '[]'); return Array.isArray(j) ? j : [j]; } catch { return []; } };
 const log = (...a) => fs.appendFileSync(path.join(T, 'journal'), a.join(' ') + '\n');
-let apps = null; const JUNK = /\b(?:desinstall\w*|uninstall\w*|readme|lisez moi|release notes|website|site web|documentation|manual|manuel|help|aide)\b/;
+let apps = null, played = new Map(); const JUNK = /\b(?:desinstall\w*|uninstall\w*|readme|lisez moi|release notes|website|site web|documentation|manual|manuel|help|aide)\b/;
 // Windows : d'abord les raccourcis du menu Démarrer et du Bureau (immédiat, marche partout), puis les applis du Microsoft Store en plus.
 async function links() {
   const menu = ['Microsoft', 'Windows', 'Start Menu', 'Programs'], dirs = T ? [path.join(T, 'menu')] : [path.join(app.getPath('appData'), ...menu), path.join(process.env.ProgramData || 'C:\\ProgramData', ...menu), app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')], l = [];
@@ -27,7 +27,7 @@ async function links() {
 let store = null; const fromStore = () => (store ||= (T ? Promise.resolve(JSON.parse(fs.readFileSync(path.join(T, 'applis.json'), 'utf8'))) : ps('Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress', 40000).then((t) => many(t).map((a) => ({ name: a.Name, id: a.AppID })))).catch((e) => { console.error('applis', e.message); store = null; return []; }));
 async function load(all) { // all : attend aussi la liste complète
   let l = [];
-  if (WIN || T) { l = await links(); if (all) { const had = new Set(l.map((a) => flat(a.name))); l.push(...(await fromStore()).filter((a) => !had.has(flat(a.name)))); } }
+  if (WIN || T) { const [short, more, shop] = await Promise.all([links(), jeux.find(ps, all), all ? fromStore() : []]), had = new Set(); for (const a of [...more.games, ...short, ...shop, ...more.apps]) { const n = flat(a.name); if (n && !had.has(n)) { had.add(n); l.push(a); } } played = new Map(l.filter((a) => a.game).map((a) => [flat(a.name), a])); }
   else if (MAC) for (const d of ['/Applications', '/System/Applications', '/System/Applications/Utilities', path.join(app.getPath('home'), 'Applications')]) for (const f of await fsp.readdir(d).catch(() => [])) if (f.endsWith('.app')) l.push({ name: f.slice(0, -4), id: path.join(d, f) });
   l = l.filter((a) => a.name && a.id && !JUNK.test(flat(a.name))); if (all || !apps) apps = l; return l;
 }
@@ -35,7 +35,7 @@ const SITES = { tradingview: 'https://fr.tradingview.com/chart/', youtube: 'http
 const running = async () => (T ? JSON.parse(fs.readFileSync(path.join(T, 'fenetres.json'), 'utf8')) : many(await ps(`@(Get-Process | Select-Object Id,ProcessName,Description,MainWindowTitle,@{n='Win';e={$_.MainWindowHandle -ne 0}},@{n='H';e={[long]$_.MainWindowHandle}}) | ConvertTo-Json -Compress`))).filter((p) => p.Id !== process.pid);
 // Jamais arrêtés de force : Windows lui-même, et Oryon
 const VITAL = new Set(['explorer', 'system', 'idle', 'registry', 'smss', 'csrss', 'wininit', 'winlogon', 'services', 'lsass', 'svchost', 'dwm', 'fontdrvhost', 'sihost', 'taskhostw', 'runtimebroker', 'searchhost', 'startmenuexperiencehost', 'shellexperiencehost', 'applicationframehost', 'conhost', 'audiodg', 'spoolsv', 'ctfmon', 'textinputhost', 'msmpeng', 'securityhealthservice', 'memory compression', flat(path.basename(process.execPath, '.exe'))]);
-const same = (n) => { const t = n.replace(/ /g, ''); return (p) => [p.ProcessName, p.Description].some((x) => { const f = flat(x); return f && (f === n || f.replace(/ /g, '') === t || f.startsWith(n + ' ')); }); };
+const same = (n) => { const t = n.replace(/ /g, ''), game = played.get(n); return (p) => [p.ProcessName, p.Description].some((x) => { const f = flat(x); return f && (f === n || f.replace(/ /g, '') === t || f.startsWith(n + ' ') || (game && ((t.length > 5 && f.replace(/ /g, '').startsWith(t)) || f === flat(game.exe?.replace(/\.exe$/i, ''))))); }); };
 async function close(name, force) { // renvoie 'ferme', 'cache' (tourne encore en arrière-plan) ou 'absent'
   const n = flat(name); if (!n) return 'absent'; if (MAC) { await osa(`tell application "${name.replace(/["\\]/g, '')}" to quit`); return 'ferme'; }
   const l = (await running()).filter((p) => !VITAL.has(flat(p.ProcessName)) || (!force && flat(p.ProcessName) === 'explorer')), mine = l.filter(same(n)), ids = (x) => x.map((p) => +p.Id).filter((k) => Number.isInteger(k) && k > 4);
@@ -89,7 +89,7 @@ const PLACES = { telechargements: 'downloads', documents: 'documents', bureau: '
 const POWER = { lock: () => (WIN ? go(path.join(SYS, 'rundll32.exe'), ['user32.dll,LockWorkStation']) : go('/usr/bin/pmset', ['displaysleepnow'])), sleep: () => (WIN ? ps('Add-Type -AssemblyName System.Windows.Forms;[void][Windows.Forms.Application]::SetSuspendState([Windows.Forms.PowerState]::Suspend,$false,$false)', 60000).catch(() => {}) : go('/usr/bin/pmset', ['sleepnow'])),
   off: () => (WIN ? go(path.join(SYS, 'shutdown.exe'), ['/s', '/t', '30']) : osa('tell application "System Events" to shut down')), restart: () => (WIN ? go(path.join(SYS, 'shutdown.exe'), ['/r', '/t', '30']) : osa('tell application "System Events" to restart')), abort: () => (WIN ? out(path.join(SYS, 'shutdown.exe'), ['/a']) : Promise.reject(new Error('rien'))) };
 async function act(v) { // seulement des actions de cette liste, avec des valeurs vérifiées
-  if (v.act === 'open') { const a = (apps || []).find((x) => x.id === v.id) || (await load(true)).find((x) => x.id === v.id); if (!a) return { error: 'Je ne trouve plus cette appli.' }; if (T) log('OUVRE', a.id); else if (a.file) { if (await shell.openPath(a.id)) return { error: `Windows n’arrive pas à ouvrir ${a.name}.` }; } else if (WIN) await go(path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [`shell:AppsFolder\\${a.id}`]); else await go('/usr/bin/open', ['-a', a.id]); return { ok: true }; }
+  if (v.act === 'open') { const a = (apps || []).find((x) => x.id === v.id) || (await load(true)).find((x) => x.id === v.id); if (!a) return { error: 'Je ne trouve plus cette appli.' }; if (T) log('OUVRE', a.url || (a.run ? a.run.flat().join(' ') : a.open || a.id)); else if (a.url) await shell.openExternal(a.url); else if (a.run) await go(...a.run); else if (a.open) { if (await shell.openPath(a.open)) return { error: `Windows n’arrive pas à ouvrir ${a.name}.` }; } else if (a.file) { if (await shell.openPath(a.id)) return { error: `Windows n’arrive pas à ouvrir ${a.name}.` }; } else if (WIN) await go(path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [`shell:AppsFolder\\${a.id}`]); else await go('/usr/bin/open', ['-a', a.id]); return { ok: true }; }
   if (v.act === 'discord') return discord(v.what, v.to); if (v.act === 'press') return press(v);
   if (v.act === 'window') return arrange(v); if (v.act === 'desktop') { if (T) log('BUREAU'); else if (WIN) await ps('(New-Object -ComObject Shell.Application).MinimizeAll()'); else return { error: 'Je ne sais faire ça que sur Windows pour l’instant.' }; return { ok: true }; }
   if (v.act === 'site') { if (!Object.hasOwn(SITES, v.site)) return { error: 'Site inconnu.' }; if (T) log('SITE', SITES[v.site]); else await shell.openExternal(SITES[v.site]); return { ok: true }; }
@@ -195,7 +195,7 @@ const view = () => ({ folders: state().folders.map((p) => ({ path: p, name: path
 const put = (p) => { p = path.resolve(p); if (state().folders.some((d) => under(p, d))) return; mem.folders = [...state().folders.filter((d) => !under(d, p)), p].slice(0, 12); keep(); };
 async function handle(action, v) {
   try {
-    if (action === 'state') return view(); if (action === 'apps') return (await load(!!v)).map(({ name, id }) => ({ name, id }));
+    if (action === 'state') return view(); if (action === 'apps') return (await load(!!v)).map(({ name, id, game }) => ({ name, id, ...(game && { game }) }));
     if (action === 'do') return await act(v || {}); if (action === 'consent') return v === 'ecran' && consent(v); if (action === 'screen') return { bytes: new Uint8Array(await shot()) };
     if (action === 'usual' && ['downloads', 'documents', 'desktop'].includes(v)) put(app.getPath(v)); if (action === 'pick') { const r = await dialog.showOpenDialog(win(), { title: 'Choisis un dossier', properties: ['openDirectory'] }); if (!r.canceled) put(r.filePaths[0]); }
     if (action === 'drop') { mem.folders = state().folders.filter((d) => d !== v); keep(); } if (action === 'forget') { delete state().online[v]; keep(); } return view();

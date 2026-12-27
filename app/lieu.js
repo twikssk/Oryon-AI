@@ -18,7 +18,15 @@ async function find(name, from) {
   for (const t of [...new Set([q, q.replace(/ /g, '-'), q.replace(/-/g, ' '), q.replace(/\bst[- ]/gi, 'Saint-').replace(/\bste[- ]/gi, 'Sainte-'), q.split(/[- ]/).slice(0, 2).join('-')])]) { if (t.length < 2) continue; const o = best(await ask(t), q, from); if (o) return { n: o.name, y: o.latitude, x: o.longitude, k: o.country_code || '', p: Math.round((o.population || 0) / 1000), where: [o.admin2 || o.admin1, o.country].filter(Boolean).map((v) => String(v).slice(0, 60)).join(', ') }; }
   return null;
 }
-module.exports = { find, best };
+// Les régions, lacs, montagnes, déserts… que GeoNames ne range pas avec les villes : Wikipédia donne le point et une phrase courte
+const WIKI = process.env.TWIKS_WIKI_TEST || 'https://fr.wikipedia.org';
+async function land(name) {
+  const t = name[0].toUpperCase() + name.slice(1), r = await fetch(`${WIKI}/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', titles: t, redirects: '1', prop: 'coordinates|description|pageprops', coprop: 'type|dim', ppprop: 'disambiguation' })}`, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'OryonAI/2 (application de bureau)' } }); if (!r.ok) return null;
+  const p = (await r.json()).query?.pages?.[0], c = p?.coordinates?.[0], d = String(p?.description || '').replace(/[\x00-\x1f<>]/g, ' ').slice(0, 160); if (!c || p.pageprops?.disambiguation != null || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return null;
+  const f = flat(d), wide = /\b(?:ocean|vaste|desert|sous continent|chaine de montagnes?|cordillere)\b/.test(f) ? 18 : /\b(?:mer|golfe|fleuve|peninsule|archipel|etat|province|territoire)\b/.test(f) ? 9 : /\bregion\b/.test(f) ? 7 : 3; return { n: p.title, y: c.lat, x: c.lon, d, wide: Math.max(wide, Math.min(25, (+c.dim || 0) / 111000 * 2.5)) };
+}
+const place = find; // ask : « c'est où … ? ». Un nom exact d'abord, sinon Wikipédia, sinon le nom le plus proche
+module.exports = { best, land, find: async (name, from, ask) => { const p = await place(name, from).catch((e) => { if (!ask) throw e; return null; }); if (p && flat(p.n) === flat(name)) return p; return await land(String(name).slice(0, 80)).catch(() => null) || (ask ? null : p); } };
 // Photos aériennes officielles, ouvertes à tous et sans clé : seul le carré de carte regardé est demandé.
 const SHOTS = {
   FR: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,

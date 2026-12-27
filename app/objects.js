@@ -39,14 +39,15 @@ function add({ name, bytes, info: seen }) { // seen : ce que le garage sait déj
   if (b.toString('latin1', 0, 4) !== 'glTF' || b.readUInt32LE(4) !== 2) throw new Error('Ce n’est pas un fichier GLB. Télécharge le modèle au format GLB.');
   const info = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))).asset || {}, x = info.extras || {}, link = (s) => (/https?:\/\/[^\s)]+/.exec(s || '') || [''])[0], bare = (s) => clean(String(s || '').replace(/\s*\(https?:[^)]*\)/, ''), 80);
   const id = crypto.createHash('sha256').update(b).digest('hex').slice(0, 12), l = list(), old = l.find((o) => o.id === id); if (old) return old;
-  const o = { id, name: clean(seen?.title || x.title || path.parse(name || '').name.replace(/[_-]+/g, ' '), 60) || 'Mon objet', author: bare(seen?.author || x.author), license: bare(seen?.license || x.license || info.copyright), source: link(seen?.source || x.source), size: b.length, tilt: 0, ...(seen?.ask && { ask: clean(seen.ask, 80) }) };
-  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(at(id), b); save([...l, o]); return o;
+  const o = { id, name: clean(seen?.title || x.title || path.parse(name || '').name.replace(/[_-]+/g, ' '), 60) || 'Mon objet', author: bare(seen?.author || x.author), license: bare(seen?.license || x.license || info.copyright), source: link(seen?.source || x.source), size: b.length, tilt: 0, ...(seen?.ask && { ask: clean(seen.ask, 80) }), ...(seen?.any && { any: true, temp: true }) };
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(at(id), b); const past = [...l, o].filter((q) => q.temp), drop = new Set(past.slice(0, Math.max(0, past.length - 25)).map((q) => q.id)); for (const q of drop) fs.rmSync(at(q), { force: true }); // ce que la sphère a fait apparaître : les 25 derniers restent
+  save([...l, o].filter((q) => !drop.has(q.id))); return o;
 }
 async function handle(action, v) {
   if (action === 'list') return list();
   if (action === 'add') return add(v);
   if (action === 'read') return fs.promises.readFile(at(v));
-  if (action === 'change') { const l = list(), o = l.find((q) => q.id === v.id); if (o) { if (v.name) o.name = clean(v.name, 60) || o.name; if (v.tilt != null) o.tilt = v.tilt & 3; } return save(l); }
+  if (action === 'change') { const l = list(), o = l.find((q) => q.id === v.id); if (o) { if (v.name) { o.name = clean(v.name, 60) || o.name; delete o.temp; } if (v.tilt != null) o.tilt = v.tilt & 3; } return save(l); }
   if (action === 'remove') { fs.rmSync(at(v), { force: true }); return save(list().filter((o) => o.id !== v)); }
   throw new Error('action inconnue');
 }

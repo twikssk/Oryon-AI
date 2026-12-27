@@ -15,10 +15,9 @@ globalThis.coder = (() => {
   }
 
   // La sphère, en rouge : au milieu tant qu'aucun fichier n'est ouvert, à peine visible derrière le code ensuite
-  const RED = ['#ff2436', '#ff8a5c'];
   function sphere() {
     if (!shown) return; const b = $('work').getBoundingClientRect(); if (!b.width) return;
-    const r = Math.min(b.width * 0.24, b.height * 0.19, 190); orb.work({ x: b.left + b.width / 2, y: b.top + b.height * (active ? 0.52 : 0.40), r: active || ghost ? r * 1.25 : r, dim: active || ghost ? 0.085 : 1, tint: RED });
+    const r = Math.min(b.width * 0.24, b.height * 0.19, 190); orb.work({ x: b.left + b.width / 2, y: b.top + b.height * (active ? 0.52 : 0.40), r: active || ghost ? r * 1.25 : r, dim: active || ghost ? 0.085 : 1, who: 'code' });
   }
   new ResizeObserver(sphere).observe($('work'));
   const redraw = window.refresh; // boutons des deux vues (renderer.js)

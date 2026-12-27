@@ -74,7 +74,7 @@ globalThis.synonymes = (() => {
     if (out.at(-1) === 'classe') return ''; return make ? `montre moi une ${other ? 'autre ' : ''}${out.join(' ')}${hue.length ? ' ' + hue[0] : ''}` : '';
   }
   // Un sens deviné n'est gardé que s'il est sûr : une vraie commande et rien d'autre dans la phrase
-  const sure = (o) => !!o && !!o.alone && o.chat == null && !o.seek && !o.image && !o.code && !o.demo && !o.plugin && !o.towns && !o.sights && !o.music && !(o.place && !o.place.r && !o.place.z && !((o.place.p || 0) >= 100)) && !(o.pc && (o.pc.seek || ['learn', 'forget'].includes(o.pc.act)));
+  const sure = (o) => !!o && !!o.alone && o.chat == null && !o.seek && !o.any && !o.image && !o.code && !o.demo && !o.plugin && !o.towns && !o.sights && !o.music && !(o.place && !o.place.r && !o.place.z && !((o.place.p || 0) >= 100)) && !(o.pc && (o.pc.seek || ['learn', 'forget'].includes(o.pc.act)));
   return { variants, autos, sure, flat };
 })();
 if (typeof module !== 'undefined') module.exports = globalThis.synonymes;

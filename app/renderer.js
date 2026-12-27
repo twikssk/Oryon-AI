@@ -11,7 +11,7 @@ function applySettings() {
   document.documentElement.style.setProperty('--accent', a);
   document.documentElement.style.setProperty('--on-accent', lum > 135 ? '#101215' : '#ffffff');
   document.documentElement.style.setProperty('--warm', settings.warm);
-  orb.color(a, settings.warm);
+  orb.color(a, settings.warm); globalThis.spheres?.apply();
   $('clock').hidden = !settings.clock;
   $('input').placeholder = 'ou écris ici';
 }
@@ -207,11 +207,14 @@ async function send() {
     if (r.guess) { text = r.text; $('input').value = text; }
   }
   const plug = text && !busy && !pieces.any && scene.order(text); if (plug?.plugin) { $('input').value = ''; grow(); talk.pause(); const say = await plugTalk(text, plug); if (say && settings.readAloud && !talk.on) talk.read(trade.aloud(say)); $('input').focus(); return; }
-  if (text && !busy && !pieces.any && scene.order(text)?.alone) {
-    const quiet = scene.order(text); if ((quiet.music || quiet.pc || quiet.chart) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(trade.aloud(say)); } return; } // la musique ne ferme pas la discussion
+  const tale = text && !busy && !pieces.any && scene.order(text); if ((tale?.any?.about || tale?.ask) && tale.alone) { // « c'est quoi la Joconde ? » : la chose apparaît, sa description est lue
+    listening0 = true; $('input').value = ''; grow(); talk.pause(); const chat = current; current = null; drawAll(); let r; current = chat; const going = scene.run(text); current = null; try { r = await going; } catch (e) { console.error(e); } finally { listening0 = false; }
+    if (r && !r.none) { if (r.say) { $('hint').textContent = r.say; talk.read(r.spoken || r.say, undefined, undefined, 'fr').catch(console.error); } return; } current = chat; drawAll(); if (!$('input').value) $('input').value = text; else return; if (!canSend()) return; // rien trouvé : la question part au modèle, dans la discussion où l'on était
+  } else if (text && !busy && !pieces.any && scene.order(text)?.alone) {
+    const quiet = scene.order(text); if ((quiet.music || quiet.pc || quiet.chart || quiet.orbs || quiet.guild || quiet.cry || quiet.multi?.every((t) => { const q = scene.order(t); return q?.music || q?.pc || q?.chart || q?.orbs; })) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(trade.aloud(say)); } return; } // la musique ne ferme pas la discussion
     // « fais apparaître la Terre » : on revient à l'écran d'accueil pour la voir
     $('input').value = ''; grow(); current = null; drawAll(); const before = $('hint').textContent, { say } = await scene.run(text);
-    if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, 4000);
+    if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, quiet.multi ? 8000 : 4000);
     if (say && settings.readAloud && !talk.on) talk.read(trade.aloud(say)); return;
   }
   if ((!text && !pieces.any) || pieces.busy || !canSend() || busy) return;
@@ -236,14 +239,14 @@ let shooting = false;
 async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   if (!canSend() || busy || shooting) return '';
   let blind = ''; if (!pieces.any && pc.screen(text)) { shooting = true; if (!spoken) $('input').value = ''; const h = $('hint'), was = h.textContent; h.textContent = 'Je regarde ton écran…'; try { blind = await pc.shoot(); } catch (e) { console.error(e); blind = 'la capture n’a pas marché.'; } finally { shooting = false; if (h.textContent === 'Je regarde ton écran…') h.textContent = was; } }
-  if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; chats.unshift(current); }
+  if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; if (globalThis.invoque) current.messages.push(...invoque.past(current.id)); chats.unshift(current); }
   const images = pieces.take(), LOOK = 'Regarde cette image et dis-moi ce que tu vois.';
   current.messages.push({ role: 'user', content: text, at: Date.now(), ...(images.length && { images }) });
   const own = current, history = current.messages.filter((m) => m.content || m.images).map(({ role, content, images }) => ({ role, content: content || LOOK, ...(images && { images }) }));
   const speech = tongue.plan(current, text, heard);
   talk.speakIn(speech.now || heard, speech.once);
-  const o = !images.length && scene.order(text), shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
-  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, shown });
+  let o = !images.length && scene.order(text); if (o?.alone && (o.any?.about || (o.seek && o.ask))) o = null; /* déjà cherché, rien trouvé : le modèle répond */ const shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
+  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, shown: [shown, globalThis.invoque?.facts(own.id)].filter(Boolean).join(' ') });
   const reply = { role: 'assistant', content: '', note: 'Réflexion…' };
   current.messages.push(reply);
   if (!spoken) $('input').value = '';

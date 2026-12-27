@@ -46,10 +46,13 @@ const autoDoors = (() => {
         const mx = (s.lo[0] + s.hi[0]) / 2, d = one && doors.find((q) => q.side === Math.sign(s.lo[1]) && mx > q.x0 && mx < q.x1), y = Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])); let n = 0; if (d) for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, q = cell((D[a] + D[b] + D[c]) / 3, (D[a + 2] + D[b + 2] + D[c + 2]) / 3); if (q >= 0 && d.core[q] && (near(d, (D[a + 1] + D[b + 1] + D[c + 1]) / 3) || pick(D, I, k) === d)) n++; }
         (d && n > s.tris.length * 0.6 && s.lo[0] > d.x0 - 0.03 && s.hi[0] < d.x1 + 0.03 && y > d.out * 0.6 ? take.get(d) : rest).push(...s.tris); return;
       }
-      for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, x = (D[a] + D[b] + D[c]) / 3, y = (D[a + 1] + D[b + 1] + D[c + 1]) / 3, z = (D[a + 2] + D[b + 2] + D[c + 2]) / 3, q = cell(x, z); let to = null; for (const d of doors) if (y * d.side > 0 && q >= 0 && d.core[q] && [a, b, c].every((v) => { const p = cell(D[v], D[v + 2]); return p >= 0 && d.wide[p] && near(d, D[v + 1]); })) to = d; to ||= /interior|seat|siege|leather|cuir|cockpit|dash/i.test(g.name) ? null : pick(D, I, k); (to ? take.get(to) : rest).push(k); }
+      const roof = !g.blend && Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])) < reach * 0.3 || !one && !g.blend; // une pièce qui vient du toit ne se casse pas au niveau de la vitre
+      for (const k of s.tris) { const a = I[k] * 14, b = I[k + 1] * 14, c = I[k + 2] * 14, x = (D[a] + D[b] + D[c]) / 3, y = (D[a + 1] + D[b + 1] + D[c + 1]) / 3, z = (D[a + 2] + D[b + 2] + D[c + 2]) / 3, q = cell(x, z); let to = null; if (roof && doors.some((d) => y * d.side > 0 && z > d.z1 - H * 0.03)) { rest.push(k); continue; } for (const d of doors) if (y * d.side > 0 && q >= 0 && d.core[q] && [a, b, c].every((v) => { const p = cell(D[v], D[v + 2]); return p >= 0 && d.wide[p] && near(d, D[v + 1]); })) to = d; to ||= /interior|seat|siege|leather|cuir|cockpit|dash/i.test(g.name) ? null : pick(D, I, k); (to ? take.get(to) : rest).push(k); }
     }
     const front = (s) => doors.filter((d) => d.side === Math.sign(s.lo[1])).sort((a, b) => b.x1 - a.x1)[0], reach = Math.max(...doors.map((d) => Math.max(Math.abs(d.skin.lo[1]), Math.abs(d.skin.hi[1]))));
     const made = [];
+    const cut = (g, l) => { const o = new Uint32Array(l.length * 3); l.forEach((k, i) => { o[i * 3] = g.idx[k]; o[i * 3 + 1] = g.idx[k + 1]; o[i * 3 + 2] = g.idx[k + 2]; }); return o; };
+    const slim = (g, I) => { const map = new Map(), v = []; const idx = I.map((i) => { let n = map.get(i); if (n == null) { map.set(i, n = v.length); v.push(i); } return n; }), data = new Float32Array(v.length * 14); v.forEach((i, n) => data.set(g.data.subarray(i * 14, i * 14 + 14), n * 14)); return { idx, data }; };
     for (const g of [...groups]) {
       if (g.wheel != null) continue; const take = new Map(doors.map((d) => [d, []])), rest = [], loose = []; for (const s of parts.get(g)) {
         const one = s.lo[1] * s.hi[1] > 0, y = Math.max(Math.abs(s.lo[1]), Math.abs(s.hi[1])); let whole = null;
@@ -59,9 +62,16 @@ const autoDoors = (() => {
         loose.push(s);
       }
       if (loose.length) { const free = new Set(loose.flatMap((s) => s.tris)); for (const s of carParts.islands(g, false)) { const t = s.tris.filter((k) => free.has(k)); if (t.length) lining(g, t.length === s.tris.length ? s : { ...s, tris: t }, take, rest); } }
-      const cut = (l) => { const o = new Uint32Array(l.length * 3); l.forEach((k, i) => { o[i * 3] = g.idx[k]; o[i * 3 + 1] = g.idx[k + 1]; o[i * 3 + 2] = g.idx[k + 2]; }); return o; };
-      const slim = (I) => { const map = new Map(), v = []; const idx = I.map((i) => { let n = map.get(i); if (n == null) { map.set(i, n = v.length); v.push(i); } return n; }), data = new Float32Array(v.length * 14); v.forEach((i, n) => data.set(g.data.subarray(i * 14, i * 14 + 14), n * 14)); return { idx, data }; };
-      let moved = false; for (const [d, l] of take) if (l.length) { moved = true; made.push({ ...g, ...slim(cut(l)), door: d.id }); } if (moved) Object.assign(g, slim(cut(rest)));
+      let moved = false; for (const [d, l] of take) if (l.length) { moved = true; made.push({ ...g, ...slim(g, cut(g, l)), door: d.id }); } if (moved) Object.assign(g, slim(g, cut(g, rest)));
+    }
+    // Portières épaisses : la garniture (accoudoir, cuir, poignée) touche la porte par l'intérieur. De proche en proche, chaque pièce mince, entière, au cœur de la porte et collée à ce qui bouge déjà, la suit. Un siège n'y touche pas.
+    const hull = (g) => carParts.islands(g, false), deep = (s, d) => (d.side > 0 ? [s.lo[1], s.hi[1]] : [-s.hi[1], -s.lo[1]]);
+    const twins = [...groups, ...made].filter((g) => g.wheel == null && !g.blend).flatMap(hull);
+    for (const d of doors) {
+      const on = made.filter((g) => g.door === d.id && !g.blend).flatMap((g) => hull(g).filter((s) => s.hi[0] - s.lo[0] > L * 0.03)), wait = []; for (const g of groups) { if (g.wheel != null || g.blend) continue; for (const s of hull(g)) { const [a, b] = deep(s, d); if (a < d.out * 0.5 || b - a > d.out * 0.36 || s.lo[0] < d.x0 - 0.02 || s.hi[0] > d.x1 + 0.02 || s.lo[2] < d.z0 - 0.02 || s.hi[2] > d.z1 + 0.02) continue; const D = g.data, I = g.idx; let all = 0, inn = 0; for (const k of s.tris) { const p = I[k] * 14, q = I[k + 1] * 14, t = I[k + 2] * 14, w = Math.hypot(D[q] - D[p], D[q + 1] - D[p + 1], D[q + 2] - D[p + 2]) * Math.hypot(D[t] - D[p], D[t + 1] - D[p + 1], D[t + 2] - D[p + 2]) + 1e-9, at = cell((D[p] + D[q] + D[t]) / 3, (D[p + 2] + D[q + 2] + D[t + 2]) / 3); all += w; if (at >= 0 && d.core[at]) inn += w; } if (inn > all * 0.85) wait.push({ g, s, a, b }); } }
+      for (let i = wait.length - 1; i >= 0; i--) { const { s } = wait[i], y0 = -s.hi[1], y1 = -s.lo[1], e = L * 0.006; if (!twins.some((t) => Math.abs(t.lo[1] - y0) < e && Math.abs(t.hi[1] - y1) < e && [0, 2].every((k) => Math.abs(t.lo[k] - s.lo[k]) < e && Math.abs(t.hi[k] - s.hi[k]) < e))) wait.splice(i, 1); } // une garniture a sa jumelle en face ; un volant ou une pédale, non
+      const got = new Map(); for (let go = true; go;) { go = false; for (let i = wait.length - 1; i >= 0; i--) { const c = wait[i]; if (!on.some((o) => { const [a, b] = deep(o, d); return a < c.b + 0.012 && b > c.a - 0.012 && [0, 2].every((e) => Math.min(o.hi[e], c.s.hi[e]) - Math.max(o.lo[e], c.s.lo[e]) > -0.012); })) continue; on.push(c.s); if (!got.has(c.g)) got.set(c.g, []); got.get(c.g).push(...c.s.tris); wait.splice(i, 1); go = true; } }
+      for (const [g, l] of got) { const mine = new Set(l), rest = []; for (let k = 0; k < g.idx.length; k += 3) if (!mine.has(k)) rest.push(k); made.push({ ...g, ...slim(g, cut(g, l)), door: d.id }); Object.assign(g, slim(g, cut(g, rest))); }
     }
     groups.push(...made);
     return doors.map((d) => ({ ids: [d.id], side: d.side, x: d.x1, y: d.side * Math.max(Math.abs(d.skin.lo[1]), Math.abs(d.skin.hi[1])) }));

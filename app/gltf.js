@@ -7,7 +7,7 @@ const gltf = (() => {
   const HARD = { KHR_draco_mesh_compression: 'Draco', EXT_meshopt_compression: 'Meshopt', KHR_texture_basisu: 'KTX2' };
 
   // Octets -> { L, W, H, groups: [{ m, data, idx }], images, tint, painted }
-  async function parse(bytes, { tilt = 0 } = {}) {
+  async function parse(bytes, { tilt = 0, any = false } = {}) {
     const u8 = new Uint8Array(bytes), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + n))), at = 20 + n + 8, bin = u8.subarray(at, at + (at <= u8.length ? dv.getUint32(20 + n, true) : 0));
     const hard = (j.extensionsRequired || []).find((e) => HARD[e]); if (hard) throw new Error(`Ce modèle est compressé (${HARD[hard]}), je ne sais pas l’ouvrir. Prends une version GLB sans compression.`);
     function read(i) {
@@ -51,7 +51,7 @@ const gltf = (() => {
     // Le décor posé avec la voiture (sol, tapis, fausse ombre) fausserait sa taille : on l'enlève.
     const span = (l) => l.reduce((o, { b }) => o.map((v, e) => (e < 3 ? Math.min(v, b[e]) : Math.max(v, b[e]))), [1e30, 1e30, 1e30, -1e30, -1e30, -1e30]);
     const low = (q) => q.b[5] - q.b[2] < Math.min(q.b[3] - q.b[0], q.b[4] - q.b[1]) * 0.03 && q.b[2] - box[2] < (box[5] - box[2]) * 0.12, solidBox = span(all.filter((q) => !low(q))), over = ({ b }) => { const x = (solidBox[3] - solidBox[0]) * 0.04, y = (solidBox[4] - solidBox[1]) * 0.04; return b[0] < solidBox[0] - x || b[3] > solidBox[3] + x || b[1] < solidBox[1] - y || b[4] > solidBox[4] + y; };
-    const ground = all.filter((q) => low(q) && (over(q) || /floor|ground|carpet|shadow|stage|podium|(?:^|[^a-z])(?:sol|tapis|ombre)(?![a-z])/i.test(q.name)));
+    const ground = all.filter((q) => low(q) && ((!any && over(q)) || /floor|ground|carpet|shadow|stage|podium|(?:^|[^a-z])(?:sol|tapis|ombre)(?![a-z])/i.test(q.name)));
     if (ground.length && ground.length < all.length) { const rest = all.filter((q) => !ground.includes(q)), k = span(rest); if (k[5] - k[2] > (k[3] - k[0]) * 0.1) { box.splice(0, 6, ...k); for (const { g, part } of ground) { g.parts.splice(g.parts.indexOf(part), 1); tris -= part[1].length / 3; } } }
     for (const [id, g] of groups) { if (!g.parts.length) { groups.delete(id); continue; } g.verts = g.parts.reduce((n, q) => n + q[0].length, 0); g.inds = g.parts.reduce((n, q) => n + q[1].length, 0); }
     if (!tris) throw new Error('Il n’y a rien à afficher dans ce fichier.');
@@ -66,7 +66,7 @@ const gltf = (() => {
         base: tex(old ? old.diffuseTexture : r.baseColorTexture, true), mr: tex(r.metallicRoughnessTexture), bump: tex(M.normalTexture), deep: M.normalTexture?.scale ?? 1, lit: tex(M.emissiveTexture, true), ao: tex(M.occlusionTexture), blend: M.alphaMode === 'BLEND' || clear > 0.05, cut: M.alphaMode === 'MASK' ? M.alphaCutoff ?? 0.5 : 0, clear, unlit: !!E.KHR_materials_unlit });
     }
     // Voiture posée à l'envers : les rétroviseurs sont toujours à l'avant de l'habitacle. S'ils sont derrière, on retourne tout.
-    if (size[0] >= size[1]) { const H = size[2] * s, side = [0, 0]; let far = 0, up = [1e9, -1e9]; for (const g of out) for (let k = 0; k < g.data.length; k += 14) { const x = g.data[k], y = Math.abs(g.data[k + 1]), z = g.data[k + 2]; if (z > H * 0.88 && z < H * 0.985) up = [Math.min(up[0], x), Math.max(up[1], x)]; if (z > H * 0.52 && z < H * 0.82 && y > far) far = y; }
+    if (!any && size[0] >= size[1]) { const H = size[2] * s, side = [0, 0]; let far = 0, up = [1e9, -1e9]; for (const g of out) for (let k = 0; k < g.data.length; k += 14) { const x = g.data[k], y = Math.abs(g.data[k + 1]), z = g.data[k + 2]; if (z > H * 0.88 && z < H * 0.985) up = [Math.min(up[0], x), Math.max(up[1], x)]; if (z > H * 0.52 && z < H * 0.82 && y > far) far = y; }
       for (const g of out) for (let k = 0; k < g.data.length; k += 14) if (g.data[k + 2] > H * 0.52 && g.data[k + 2] < H * 0.82 && Math.abs(g.data[k + 1]) > far - 0.05) { side[0] += g.data[k]; side[1]++; }
       if (side[1] && side[0] / side[1] < up[0]) for (const g of out) for (let k = 0; k < g.data.length; k += 14) for (const e of [0, 1, 3, 4]) g.data[k + e] = -g.data[k + e]; }
     // Charnières : bord avant de chaque porte. Les morceaux d'une même porte (poignée, vitre…) sont réunis.
@@ -90,7 +90,7 @@ const gltf = (() => {
     const main = paint || solid.sort((a, b) => b.area * (0.15 + sat(shade(b))) - a.area * (0.15 + sat(shade(a))))[0] || out[0], c = shade(main), top = Math.max(...c, 0.001), tint = sat(c) > 0.25 && top > 0.004 ? '#' + c.map((v) => Math.round(Math.sqrt(v / top) * 240).toString(16).padStart(2, '0')).join('') : '#86a3c4';
     if (paint) for (const g of out) if (g.mat === paint.mat) g.paint = true; const [cL, cW, cH] = size.map((v) => v * s); let found = null, wheels = [], pieces = [];
     for (const g of out) { const c = g.color.slice(0, 3).map((v, e) => v * (mean[g.base?.key]?.[e] ?? 1)); g.ref = Math.max(0.012, c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1); }
-    if (tris < 1.2e6) try { const cache = new Map(out.map((g) => [g, carParts.islands(g)])); if (Math.max(...size) === size[0]) wheels = carParts.wheels(out, cache, cL, cH); for (const g of out) if (!cache.has(g)) cache.set(g, []); if (paint && !whole.length) found = autoDoors(out, paint, cL, cH, cache, wheels); } catch (e) { console.error('pièces', e); }
+    if (tris < 1.2e6 && !any) try { const cache = new Map(out.map((g) => [g, carParts.islands(g)])); if (Math.max(...size) === size[0]) wheels = carParts.wheels(out, cache, cL, cH); for (const g of out) if (!cache.has(g)) cache.set(g, []); if (paint && !whole.length) found = autoDoors(out, paint, cL, cH, cache, wheels); } catch (e) { console.error('pièces', e); }
     const gates = found?.length ? found : whole.map((d) => ({ ids: d.ids, side: d.side, x: d.x1, y: d.side > 0 ? d.y1 : d.y0 })); if (tris < 1.2e6) carParts.split(out, gates, cL, cW, cH); pieces = carParts.name(out); out.sort((a, b) => a.blend - b.blend);
     return { c: { L: size[0] * s, W: size[1] * s, H: size[2] * s, color: null }, model: true, groups: out, images, tint, paintable: !!paint, doors: gates, wheels, pieces, tris };
   }

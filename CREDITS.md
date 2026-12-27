@@ -27,6 +27,7 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Frontières : [Natural Earth](https://www.naturalearthdata.com/) (domaine public). Villes : [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 - Villes en 3D : [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap](https://www.openstreetmap.org/copyright).
 - Recherche des villages : [Open-Meteo](https://open-meteo.com/), données [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+- Plans 3D : [three.js](https://github.com/mrdoob/three.js) (MIT).
 - Graphiques de trading : module officiel de [TradingView](https://www.tradingview.com/), affiché en ligne.
 - Prix et bougies lus par l’IA : données publiques de Binance, Yahoo Finance et Swissquote.
 - Graphique avec TP et SL : [Lightweight Charts™](https://www.tradingview.com/), de TradingView, Copyright (c) 2025 TradingView, Inc., licence Apache 2.0.
@@ -37,6 +38,9 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Voix Miro : [OpenVoiceOS](https://huggingface.co/OpenVoiceOS) et TigreGotico, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **usage non commercial**.
 - Voix Siwis : [CC BY 4.0](https://datashare.is.ed.ac.uk/handle/10283/2353). Voix Jessica et Pierre : UPMC, CC BY-SA 4.0.
 - Voix multilingues : Supertonic 3, © Supertone Inc., BigScience Open RAIL-M. Cette licence interdit certains usages, par exemple tromper ou nuire à quelqu'un.
+- « Fais apparaître… » : textes et images de [Wikipédia](https://fr.wikipedia.org) et [Wikimedia Commons](https://commons.wikimedia.org), modèles 3D de [Sketchfab](https://sketchfab.com) et [Objaverse](https://objaverse.allenai.org). L’auteur et la licence s’affichent à l’écran.
+- Rappeurs, chanteurs, YouTubeurs et streameurs sans page Wikipédia : fiches et photos de [Deezer](https://www.deezer.com), présentations de [Wikitubia](https://youtube.fandom.com/fr) (CC BY-SA). La source s’affiche à l’écran.
+- Vérification des photos : [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0), [YuNet](https://github.com/opencv/opencv_zoo) (MIT), détection des mains MediaPipe (Apache 2.0), lancés avec [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT, inclus).
 - Images : FLUX.2 klein 4B (Black Forest Labs, Apache 2.0), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), Qwen3 (Apache 2.0).
 - Modèle local : [Ollama](https://ollama.com) (MIT) et Qwen (Apache 2.0), installés séparément.
 - Voitures 3D : [Sketchfab](https://sketchfab.com) et l'archive [Objaverse 1.0](https://huggingface.co/datasets/allenai/objaverse) de l'institut Ai2 (ODC-By 1.0), avec le nom et la licence de chaque auteur à l'écran.

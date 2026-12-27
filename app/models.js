@@ -67,6 +67,12 @@ async function command({ model, text, screen, signal }) {
   else { const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages: body, stream: false, keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 30, temperature: 0 } }) }); if (!r.ok) return ''; t = (await r.json()).message?.content || ''; }
   t = t.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n').filter(Boolean)[0] || ''; t = t.replace(/["«»`*]/g, '').replace(/[.!]+$/, '').trim(); return /^non\b/i.test(t) || t.length < 4 || t.length > 90 ? '' : t;
 }
+// Un texte long en une fois (le plan 3D d'un objet, en JSON)
+async function draft({ model, prompt, signal }) {
+  const messages = [{ role: 'user', content: prompt }], stop = AbortSignal.any([signal, AbortSignal.timeout(240000)].filter(Boolean));
+  if (online(model)) { const r = await post(model, { max: 6000 }, { messages }, stop); return (await r.json()).choices?.[0]?.message?.content || ''; }
+  const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: stop, body: JSON.stringify({ model, messages, stream: false, format: 'json', keep_alive: '30m', ...(NOTHINK.has(model) ? {} : { think: false }), options: { num_ctx: size(model), num_predict: 5000, temperature: 0.2 } }) }); if (!r.ok) throw new Error('modèle ' + r.status); return (await r.json()).message?.content || '';
+}
 // Une ligne courte et rapide : la requête à chercher sur Internet, ou rien si ce n'est pas utile.
 async function query({ model, messages, sure, signal }) {
   const talk = messages.slice(-5).map((m) => `${m.role === 'user' ? 'Personne' : 'Assistant'} : ${String(m.content).slice(0, 500)}`).join('\n'), ask = `${talk}\n\n${today()} ${sure ? 'Écris la meilleure requête de recherche Internet pour répondre au dernier message de la personne.' : 'Pour bien répondre au dernier message, faut-il des informations récentes ou précises qu’on trouve sur Internet (prix, produit, entreprise, personne connue, actualité, horaires, règles, chiffres, lieu, sortie) ? Si oui, écris la requête de recherche. Si c’est une discussion, un avis personnel, un calcul, une explication générale que tu connais bien, ou une question sur la personne elle-même, écris seulement NON.'} Requête : 3 à 8 mots-clés, avec le nom exact du produit ou du sujet, et « France » si le prix ou la règle dépend du pays. Aucune information personnelle. Réponds par une seule ligne, sans guillemets.`, body = [{ role: 'user', content: ask }], stop = AbortSignal.any([signal, AbortSignal.timeout(20000)].filter(Boolean)); let t = '';
@@ -189,4 +195,4 @@ async function sees(model) {
 // Les modèles gratuits utilisables : on a la clé, et ceux d'OpenRouter sont encore gratuits
 async function usable() { const k = keys(), c = k.openrouter ? await Promise.race([catalog().catch(() => null), new Promise((r) => setTimeout(r, 4000, null))]) : null; return (id) => k[strong.via(id)] && (strong.via(id) !== 'openrouter' || !c || c.some((m) => m.id === id && !(m.in + m.out))); }
 const hasKey = () => Object.values(keys()).some(Boolean);
-module.exports = { online, keys, usable, hasKey, sees, withTools, query, command, TON, BREF, clock, PREFIX, warm, quick, setKey, removeKey, account, catalog, chat, local, pull, stopPull, remove };
+module.exports = { online, keys, usable, hasKey, sees, withTools, query, command, draft, TON, BREF, clock, PREFIX, warm, quick, setKey, removeKey, account, catalog, chat, local, pull, stopPull, remove };

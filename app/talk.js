@@ -36,8 +36,10 @@ const talk = (() => {
 
   let watch = null; // essai de voix en cours dans les réglages
   // Sous-titres, si l'option est activée : ce que tu dis en couleur, ce qu'il dit en blanc.
-  const title = (t, mine) => { if (settings.titles && on) { hint(t); $('hint').className = t ? (mine ? 'mine' : 'said') : ''; } };
-  const hint = (t) => { $('hint').textContent = t; $('hint').className = ''; watch?.(t); };
+  const title = (t, mine) => { if (settings.titles && on && !tale) { hint(t); $('hint').className = t ? (mine ? 'mine' : 'said') : ''; } };
+  // Une description (« c'est quoi la Joconde ? ») reste écrite sous l'objet tant qu'elle est lue, et un peu après : les petits messages attendent
+  let tale = '', later = '', taleEnd = 0; const hint = (t) => { if (tale) { later = t; return watch?.(t); } $('hint').textContent = t; $('hint').className = ''; watch?.(t); };
+  function telling(t, after = 0) { clearTimeout(taleEnd); if (after) { taleEnd = setTimeout(telling, after, ''); return; } const was = tale; tale = t || ''; if (tale) { later = ''; $('hint').textContent = tale; $('hint').className = 'tale'; } else if (was) { $('hint').className = ''; if ($('hint').textContent === was) $('hint').textContent = on ? later : ''; } }
   function speaker() {
     if (out) return;
     out = new AudioContext(); meter = out.createAnalyser(); meter.connect(out.destination);
@@ -136,7 +138,7 @@ const talk = (() => {
   }
   const mics2 = async () => { const v = $('sMic').value; await mics(); $('sMic').value = v; }; // les noms n'apparaissent qu'une fois le micro autorisé
   function remic() { if (on) stop(); closeMic(); }
-  function stop(text = '') { if (on && busy) api.stop(busy.id); on = false; $('stage').classList.remove('voice'); document.body.classList.remove('voice'); stageLight(); title(''); hush(); clearTimeout(nap); $('hint').textContent = ''; if (!doze()) closeMic();
+  function stop(text = '') { telling(''); if (on && busy) api.stop(busy.id); on = false; $('stage').classList.remove('voice'); document.body.classList.remove('voice'); stageLight(); title(''); hush(); clearTimeout(nap); $('hint').textContent = ''; if (!doze()) closeMic();
     if (woken) { last = { chat: current, at: Date.now() }; if (woken.home) { current = null; drawAll(); } woken = null; }
     $('talk').ariaLabel = $('talk').title = 'Parler'; $('talk').className = ''; orb.set({ mode: 'idle' }); hint(text || (asleep ? HINT : '')); }
 
@@ -176,7 +178,7 @@ const talk = (() => {
         const a = await clips[i][1];
         if (me !== epoch) break;
         if (!held) { orb.set({ mode: 'speak' }); title(clips[i][0]); } spoken = [...spoken.slice(-1), clips[i][0]];
-        if (a.samples) { watch?.(a.why ? `Cette voix n’a pas pu se charger (${a.why}). Tu entends la voix commune.` : 'Lecture…', a.why ? 'bad' : ''); await play(a, me); }
+        if (a.samples) { watch?.(a.why ? `Cette voix n’a pas pu se charger (${a.why}). Tu entends la voix commune.` : 'Lecture…', a.why ? 'bad' : ''); const lit = mots.play($('hint'), clips[i][0], a, () => out.currentTime); await play(a, me); lit?.(); }
         else if (a.error) { hint(`Voix indisponible : ${a.error}`.slice(0, 110)); break; }
         else if (!(await system(clips[i][0], a.lang))) { hint('Pas de voix pour cette langue, la réponse reste écrite.'); break; }
       }
@@ -203,20 +205,22 @@ const talk = (() => {
   function hush() {
     epoch++; clearTimeout(unhold); if (held) { held = false; speechSynthesis.resume(); }
     if (seq) api.voice({ type: 'quiet', before: seq }); // inutile de préparer la suite d'une réponse coupée
-    for (const w of wakes) w(); wakes.clear(); clearInterval(timer); playing?.stop(); playing = null; if (out?.state === 'suspended') out.resume();
+    for (const w of wakes) w(); wakes.clear(); mots.stop(); clearInterval(timer); playing?.stop(); playing = null; if (out?.state === 'suspended') out.resume();
   }
 
   async function converse(m) {
     if (!on || !listening) return;
     clearTimeout(nap);
+    if (m.text && m.text.trim().length > 3) telling('');
     if (!m.text || /^(?:[hm]+|hu+m+|mh+m*|mm+-?h*m+)(?:[ .,!?…-]+(?:[hm]+|hu+m+|mh+m*))*[ .!?…]*$/i.test(m.text.trim())) return listen(); // rien, ou son propre « mmh-mmh » repris par le micro
     if (settings.wake && BYE.test(m.text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim())) return sleepAgain();
     if (talkedAt < endedAt + 300 && isEcho(m.text)) return listen(); // fin de sa propre phrase
     listening = false; spoken = []; if (m.lang) lang = m.lang; const aloud = async (t) => { const r = reader(settings.voice, undefined, 'fr'); r.push(t); if (await r.end() && on) listen(); };
     if (!busy) { const g = await ouie.hear(m.text, { spoken: true, again: relisten, wait: () => hint('Je cherche ce que tu veux dire…') }).catch((e) => { console.error(e); return { text: m.text }; }); if (!on) return; if (g.say) { hint(g.say); return aloud(g.say); } if (g.guess) { m = { ...m, text: g.text }; hint(`J’ai compris : ${g.guess}`); } }
     if (scene.order(m.text)?.alone) {
-      const { say } = await scene.run(m.text); if (!on) return; if (!say) return listen();
-      const r = reader(settings.voice, undefined, 'fr'); r.push(trade.aloud(say)); if (await r.end() && on) listen(); return;
+      const ord = scene.order(m.text), tales = ord?.any?.about || ord?.ask, { say, spoken: told, none } = await scene.run(m.text); if (!on) return; if (!none) { if (tales) current = null; // la suite de la conversation parle de ce qui vient d'apparaître
+      if (!say) return listen();
+      const r = reader(settings.voice, undefined, 'fr'); if (told) telling(say); r.push(told || trade.aloud(say)); const heard = await r.end(); if (told) telling(tale, heard ? 15000 : 1); if (heard && on) listen(); return; }
     }
     settings.titles ? title(m.text, true) : hint('Je réfléchis…');
     const r = reader();
@@ -281,5 +285,5 @@ const talk = (() => {
   }
   const pause = () => { hush(); clearTimeout(nap); listening = false; };
   setTimeout(standby, 6000); // après l'affichage et le démarrage du modèle
-  return { teach, listen0: () => listen(), mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
+  return { get tale() { return tale; }, teach, listen0: () => listen(), mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
 })();

@@ -39,12 +39,21 @@ globalThis.ouie = (() => {
   // La commande la plus proche au son : { cmd, d } et sure si aucune autre ne lui ressemble autant
   // text : ce qui a été entendu, ou plusieurs écoutes du même son. mine : ses propres prononciations déjà apprises
   function closest(text) {
-    const X = [text].flat().flatMap((t) => { const x = tone(t).slice(0, 70), h = habits.find(([f]) => x.startsWith(f)); return h ? [h[1] + x.slice(h[0].length)] : [x]; }).filter((x) => x.length >= 4); if (!X.length) return null; const x = X[0]; const own = (globalThis.shelf?.all?.() || []).slice(0, 40).map((c) => `montre-moi ${c.name}`), l = [...BASE, ...own, ...(orb.vehicle ? RIDE : []), ...(orb.body || orb.place || globalThis.city?.at || orb.vehicle ? MOVE : []), ...(globalThis.trade?.marks?.length ? DEAL : [])]; let a = null, b = null;
+    const X = [text].flat().flatMap((t) => { const x = tone(t).slice(0, 70), h = habits.find(([f]) => x.startsWith(f)); return h ? [h[1] + x.slice(h[0].length)] : [x]; }).filter((x) => x.length >= 4); if (!X.length) return null; const x = X[0]; const own = (globalThis.shelf?.all?.() || []).slice(0, 40).map((c) => `montre-moi ${c.name}`), soft = (globalThis.pc?.names || []).filter((x) => x.length > 3 && x.length < 32).slice(0, 250).flatMap((x) => [`lance ${x}`, `ouvre ${x}`]), l = [...BASE, ...own, ...soft, ...(orb.vehicle ? RIDE : []), ...(orb.body || orb.place || globalThis.city?.at || orb.vehicle ? MOVE : []), ...(globalThis.trade?.marks?.length ? DEAL : [])]; let a = null, b = null;
     for (const c of l) { const ways = [key(c), ...(mine.get(c) || [])], D = X.map((x) => Math.min(...ways.map((y) => gap(x, y) / Math.max(x.length, y.length)))).sort((p, q) => p - q), d = D.length < 2 ? D[0] : D[0] * 0.65 + D[1] * 0.35; if (!a || d < a.d) { b = a; a = { cmd: c, d }; } else if (!b || d < b.d) b = { cmd: c, d }; }
-    if (!a || a.d > 0.42 || !good(a.cmd)) return null; const same = b && JSON.stringify(scene.order(a.cmd)) === JSON.stringify(scene.order(b.cmd)), room = b && !same ? b.d - a.d : 1, slot = tone(flat(a.cmd).replace(/^(?:montre moi|mets un tp et un sl sur|\S+)(?: (?:l|le|la|les|une?|des))? /, '')).length || 4, part = a.d * Math.max(x.length, key(a.cmd).length) / slot; // l'erreur rapportée au mot qui compte, pas à « montre-moi »
+    if (!a || a.d > 0.42 || !good(a.cmd)) return null; if (soft.includes(a.cmd) && a.d > 0.24) return null; const same = b && JSON.stringify(scene.order(a.cmd)) === JSON.stringify(scene.order(b.cmd)), room = b && !same ? b.d - a.d : 1, slot = tone(flat(a.cmd).replace(/^(?:montre moi|mets un tp et un sl sur|\S+)(?: (?:l|le|la|les|une?|des))? /, '')).length || 4, part = a.d * Math.max(x.length, key(a.cmd).length) / slot; // l'erreur rapportée au mot qui compte, pas à « montre-moi »
     return { cmd: a.cmd, d: a.d, sure: part <= 0.31 && a.d <= 0.2 && room >= 0.05 || part <= 0.31 && a.d <= 0.1 && room >= 0.02, ask: room >= 0.03 };
   }
   retune();
+  // « L'Anse-Valorent », « Ouzre Valorant » : le nom de l'appli est bien là, c'est le verbe qui a été mal entendu
+  const STARTS = ['lance', 'lancer', 'ouvre', 'ouvrir', 'demarre', 'demarrer', 'joue a', 'jouer a'].map((v) => ['lance', son(v.replace(' ', ''))]), STOPS = ['ferme', 'fermer', 'quitte'].map((v) => ['ferme', son(v)]);
+  function launch(text) {
+    const w = flat(text).replace(/^(?:(?:ok|bon|allez|et|euh|alors|oryon|orion|stp|tu peux|peux tu|est ce que tu peux|je veux que tu) )*(?:m |me )?/, '').replace(/(?: (?:stp|s il te plait|merci|maintenant))+$/, '').split(' ').filter(Boolean); if (w.length < 2 || w.length > 8 || !globalThis.pc?.find) return ''; let best = null;
+    for (let k = 1; k <= Math.min(3, w.length - 1); k++) {
+      const rest = w.slice(k).join(' ').replace(/^(?:moi )?(?:(?:le jeu|l appli|l application) )?/, ''), a = rest.length > 1 && pc.find(rest); if (!a) continue; const s = son(w.slice(0, k).join('')); if (s.length < 2) continue;
+      for (const [v, t] of [...STARTS, ...STOPS]) { const d = gap(s, t) / Math.max(s.length, t.length); if (d <= (v === 'ferme' ? 0.2 : 0.34) && (!best || d < best.d)) best = { d, cmd: `${v} ${a.name}` }; }
+    } return best?.cmd || '';
+  }
   const kLen = (v) => son(v).length, alike = (a, b) => { const x = flat(a).split(' ').map(son).join(''), y = flat(b).split(' ').map(son).join(''); return gap(x, y) / Math.max(x.length, y.length, 1); };
 
   // ---------- ce qu'il a appris ----------
@@ -52,14 +61,21 @@ globalThis.ouie = (() => {
   const YES = /^(?:(?:ben|bah|ok|eh|oryon|ah) )*(?:oui|ouais|yes|vas y|allez|ok|d accord|exact|exactement|voila|c est ca|carrement|bien sur|fais le|fais ca)(?: (?:oui|vas y|stp|merci|c est ca|exact|voila|s il te plait))*$/, NO = /^(?:(?:ben|bah|mais|ah) )*(?:non|nan|nope|pas du tout|laisse tomber|annule|rien)(?: .{0,30})?$/, WRONG = /^(?:(?:non|nan|mais|oryon) )*(?:(?:c est|ce n est|c etait) pas (?:ca|ce que j ai dit|ce que je voulais|ce que je veux|ce que j ai demande|bon)|j ai pas dit ca|t as mal compris|tu as mal compris)(?: .{0,20})?$/;
   const CHAT = /^(?:(?:ok|et|dis|dis moi|oryon) )*(?:comment|pourquoi|qu est|quel|quelle|quels|quelles|combien|qui|quand|est ce que (?!tu peux)|raconte|ecris|redige|explique|traduis|resume|parle|salut|bonjour|bonsoir|coucou|merci|bonne|ca va|je suis|j ai|t es|tu es|tu fais|tu sais|tu connais|donne moi (?:une? )?(?:idee|recette|conseil)|c est|il fait|il y a)\b/, CODE = /\b(?:code|coder|script|python|javascript|html|css|programme|fonction|fichier|mail|lettre|texte|recette|rappelle|reveil|minuteur)\b/;
   const DO = /^(?:(?:ok|bon|allez|et|oryon|orion|euh|alors|maintenant|stp) )*(?:tu peux (?:me |m )?|peux tu (?:me |m )?|est ce que tu peux (?:me |m )?|je veux (?:que tu )?(?:me |m )?|je voudrais |j aimerais )?(?:ouvr\w*|ferm\w*|montr\w*|affich\w*|met\w*|mai[st]?|mes|remet\w*|enlev\w*|retir\w*|lanc\w*|zoom\w*|dezoom\w*|tourn\w*|rabaiss\w*|arret\w*|baiss\w*|mont\w*|coup\w*|teint\w*|chang\w*|pass\w*|jou\w*|voir|fai\w*|quitt\w*|annul\w*|revien\w*|demarr\w*|vir\w*|degag\w*|cach\w*)\b/;
-  const close = (n) => n.split(' ').some((x) => x.length > 3 && !SMALL.has(x) && KEY.some(([, k]) => k.length > 3 && gap(son(x), k) / Math.max(k.length, son(x).length) <= 0.35));
+  const close = (n) => n.split(' ').some((x) => x.length > 3 && !SMALL.has(x) && (KEY.some(([, k]) => k.length > 3 && gap(son(x), k) / Math.max(k.length, son(x).length) <= 0.35) || (globalThis.pc?.names || []).some((a) => flat(a).split(' ').some((y) => { const k = key(y); return k.length > 3 && gap(son(x), k) / Math.max(k.length, son(x).length) <= 0.3; }))));
   const maybe = (n, spoken) => { const c = n.split(' ').length; return c <= 12 && n.length > 3 && !CHAT.test(n) && !CODE.test(n) && !YES.test(n) && (DO.test(n) || !!spoken && c <= 7 && close(n)); };
   // Rend { text } à la place de ce qui a été entendu, ou { say } s'il faut répondre tout de suite. guess : la commande devinée
   async function hear(text, { spoken, wait, again } = {}) {
     const n = flat(text), now = Date.now(); if (!n) return { text };
     if (pending) { const p = pending; pending = null; if (now - p.at < 60000) { if (YES.test(n)) { learned[p.n] = p.cmd; keep(); teach(p.cmd, p.n); last = { n: p.n, at: now }; return { text: p.cmd, guess: p.cmd }; } if (NO.test(n) && n.split(' ').length <= 4) return { say: 'D’accord. Redis-le-moi autrement ?' }; } }
     if (last && now - last.at < 60000 && WRONG.test(n)) { delete learned[last.n]; learned['!' + last.n] = 1; keep(); last = null; return { say: 'Pardon, j’ai mal compris. Je l’oublie. Redis-le-moi ?' }; }
-    if (scene.order(text)?.alone) return { text }; const said = learned[n]; if (said && scene.order(said)?.alone) { last = { n, at: now }; return { text: said, guess: said }; }
+    const seen = scene.order(text); if (seen?.alone && seen.any?.q && !seen.any.about && !learned['!' + n]) { // « entre-moi Saturne » : avant d'aller chercher un objet inconnu, une commande qui sonne vraiment pareil
+      const c = learned[n] ? { cmd: learned[n], d: 0, sure: true } : closest(text); if (c?.sure && c.d <= 0.17 && !scene.order(c.cmd)?.any) { last = { n, at: now }; return { text: c.cmd, guess: c.cmd }; }
+    }
+    if (seen?.alone) return { text }; const said = learned[n]; if (said && scene.order(said)?.alone) { last = { n, at: now }; return { text: said, guess: said }; }
+    const app = learned['!' + n] ? '' : launch(text); if (app && scene.order(app)?.alone) { pending = null; last = { n, at: now }; return { text: app, guess: app }; }
+    if (!learned['!' + n]) { // « coupe la musique et l'anse YouTube » : chaque demande est réécoutée à part
+      const bits = String(text).split(/\s*[,;.!?]+\s+(?:et\s+|puis\s+)?|\s+(?:et|puis|ensuite)\s+/i).map((x) => x.replace(/[.!?…\s]+$/, '')).filter((x) => flat(x)); if (bits.length > 1 && bits.length < 6) { const l = bits.map((b) => (scene.order(b)?.alone ? b : launch(b) || repair(b) || (() => { const c = closest(b); return c?.sure ? c.cmd : ''; })())); if (l.every(Boolean) && l.some((x, i) => x === bits[i])) { const t = l.join(' et '); if (scene.order(t)?.multi && scene.order(t).alone) { last = { n, at: now }; return { text: t, guess: t }; } } }
+    }
     if (!maybe(n, spoken) || learned['!' + n]) return { text }; const fix = repair(text); if (fix) { last = { n, at: now }; return { text: fix, guess: fix }; }
     let c = closest(text); if (!c?.sure && again && n.split(' ').length <= 10 && (c || DO.test(n) && close(n))) { // pas sûr : il réécoute la phrase autrement, et cherche la commande qui colle à toutes les écoutes
       wait?.(); const l = await again().catch(() => []); for (const t of l) if (good(t)) { last = { n, at: Date.now() }; return { text: t, guess: t }; } const all = l.length ? closest([text, ...l]) : null; if (all && (all.sure || !c || all.ask && !c.ask)) c = all;
@@ -69,6 +85,6 @@ globalThis.ouie = (() => {
     if (alike(text, cmd) <= 0.34) { learned[n] = cmd; keep(); last = { n, at: now }; return { text: cmd, guess: cmd }; } pending = { n, cmd, at: now }; return { say: `Tu veux dire « ${cmd} » ?` };
   }
   let names = []; try { names = JSON.parse(localStorage.ouieNom || '[]') || []; } catch { names = []; } const teachName = (t) => { names = [...new Set([...names, String(t).trim()])].slice(-8); try { localStorage.ouieNom = JSON.stringify(names); } catch { /* il le réapprendra */ } };
-  return { teachName, get names() { return names; }, teach, get voice() { return voix; }, forgetVoice() { voix = {}; learned = {}; keep(); names = []; try { delete localStorage.ouieVoix; delete localStorage.ouieNom; } catch { /* rien à effacer */ } retune(); }, hear, closest, repair, son, alike, maybe, good, get learned() { return learned; }, forget() { learned = {}; keep(); } };
+  return { launch, teachName, get names() { return names; }, teach, get voice() { return voix; }, forgetVoice() { voix = {}; learned = {}; keep(); names = []; try { delete localStorage.ouieVoix; delete localStorage.ouieNom; } catch { /* rien à effacer */ } retune(); }, hear, closest, repair, son, alike, maybe, good, get learned() { return learned; }, forget() { learned = {}; keep(); } };
 })();
 if (typeof module !== 'undefined') module.exports = globalThis.ouie;

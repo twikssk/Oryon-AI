@@ -107,7 +107,7 @@ const atelier = (() => {
     const bar = el('div', 'atTabs'); bar.setAttribute('role', 'tablist'); for (const [k, [n, d, v]] of Object.entries(TABS)) { const b = btn('', () => { tab = k; paint(); if (k === 'rim' || k === 'glass' || k === 'interior' || k === 'light') orb.shine(k); orb.face(...v); }); b.innerHTML = svg(d); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.ariaLabel = b.title = n; bar.append(b); }
     const b = el('div', 'atBody'); b.append(el('h3', '', TABS[tab][0]), ...body()); box.replaceChildren(head, styles, bar, b); box.dataset.tab = tab; if (was === tab) b.scrollTop = y;
   }
-  function fresh() { cars3.hidden = chip.hidden = !key || open; }
+  function fresh() { cars3.hidden = chip.hidden = !key || open || !!shelf.byId(orb.vehicle?.seed)?.any; }
   function show(v) { open = v && !!key; box.hidden = !open; orb.workshop(open); document.body.classList.toggle('tuning', open); if (open) { gates = {}; paint(); orb.face(...TABS[tab][2]); } fresh(); }
   
   const next = orb.onvehicle; orb.onvehicle = (s) => { next?.(s); changed(s); };

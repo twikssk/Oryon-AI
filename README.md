@@ -10,13 +10,17 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Agir sur ton PC** : ouvrir une appli, déplacer une fenêtre, régler le volume.
 - **Lancer plusieurs applis d'un coup** : « quand je dis programme 1, lance Discord et Steam ».
 - **Commander Discord à la voix** : couper ton micro, couper le son, raccrocher.
+- **Monter un serveur Discord** : décris-le, il prépare les salons, les rôles et le règlement, puis ton bot crée tout et annonce les nouveautés.
+- **Lancer tes jeux** Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League ».
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
 - **Coder avec toi** : il crée le fichier et l'écrit en direct sous tes yeux, il code à partir d'une image, il prépare des projets prêts à lancer (un bot Discord, par exemple), et tes sessions se gardent toutes seules. Un bouton « Tester » lance le code Python ou JavaScript à l'abri.
+- **Faire apparaître presque tout** : « c'est quoi la Joconde ? », et il te la montre en t'en parlant.
+- **Dessiner des plans en 3D** : maison, meubles, murs, à modifier à la souris.
 - **Explorer la Terre et l'espace en 3D** : « montre-moi Tokyo », puis zoome jusqu'aux rues.
 - **Personnaliser des voitures 3D à la voix** : couleur, jantes, portes, néons.
 - **Suivre les marchés** : « montre-moi l'or en 5 minutes », avec tes TP et SL tracés dessus et une alerte quand le prix y touche. Il ne passe aucun ordre, et ce n'est pas un conseil financier.
 - **Apprendre ta voix** : quelques phrases, et il comprend mieux ta façon de parler (Réglages > Voix).
-- **Chercher sur Internet**, lire tes images et tes PDF, créer des images.
+- **Chercher sur Internet**, lire tes images et tes PDF, créer et modifier des images.
 
 ## Installer
 1. Télécharge le fichier `Oryon-AI.zip`, puis clic droit > **Extraire tout**.
@@ -33,7 +37,7 @@ Il faut Windows 10 ou 11 en 64 bits, et environ 2 Go de place, sans compter les 
 - Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
 - Avec « OK Oryon » activé, le micro reste ouvert, mais l'écoute se fait sur ton PC et ce qui n'est pas pour lui est oublié aussitôt. Tu peux le couper dans Réglages > Voix.
 - Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
-- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, graphiques et cours de bourse, applis connectées) contactent leur service quand tu t'en sers.
+- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, graphiques et cours de bourse, recherche d'images et de personnes, bot Discord, applis connectées) contactent leur service quand tu t'en sers.
 - L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
 
 Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.

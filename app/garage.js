@@ -54,6 +54,12 @@ async function search({ q, more }, tell) {
   }
   const all = [...found.values()].sort((a, b) => b.score - a.score); return { list: all.map(({ tags, free, ...o }) => o), more: next, left };
 }
+// N'importe quel objet, pas seulement des voitures : apparition.js donne sa façon de noter
+async function things(q, rate, tell) {
+  const lib = await library(tell), token = !!key(); if (!lib && !token) throw new Error('archive'); const found = new Map(); let left = 0, good = 0, next = `${API}/v3/search?${new URLSearchParams({ type: 'models', q: line(q, 80), downloadable: 'true', max_face_count: FACES })}`;
+  for (let page = 0; next && page < (token ? 2 : 5) && good < 6; page++) { let d; try { d = await ask(next); } catch (e) { if (!page) throw e; break; } next = typeof d.next === 'string' && new URL(d.next).origin === new URL(API).origin ? d.next : ''; for (const o of (d.results || []).map(tidy).filter(usable)) { const free = shard(o.uid) >= 0; if (!free && !token) { left++; continue; } if (found.has(o.uid)) continue; const s = rate(o, q); found.set(o.uid, { uid: o.uid, name: o.name, author: o.author, license: o.license, size: o.size, score: s }); if (s > 75) good++; } }
+  return { list: [...found.values()].sort((a, b) => b.score - a.score), left };
+}
 const pics = new Map(); async function thumb(u) { if (!u) return ''; if (pics.has(u)) return pics.get(u); try { const r = await fetch(web(u), { signal: AbortSignal.timeout(12000) }), type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\/(?:jpeg|png|webp)/.test(type)) return ''; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 2e6) return ''; const s = `data:${type.split(';')[0]};base64,${b.toString('base64')}`; if (pics.size > 200) pics.clear(); pics.set(u, s); return s; } catch { return ''; } }
 // ---------- téléchargement ----------
 let job = null;
@@ -66,7 +72,7 @@ async function get(v, tell) {
     const size = +r.headers.get('content-length') || a.size || 0, parts = []; let got = 0, last = 0;
     for await (const c of r.body) { got += c.length; if (got > MAX) { mine.abort(); throw new Error('Ce modèle est trop lourd pour Oryon.'); } parts.push(c); const now = Date.now(); if (now - last > 200) { last = now; tell({ uid: v.uid, got, size }); } }
     tell({ uid: v.uid, got, size: got, done: true });
-    return await objects.handle('add', { name: v.name, bytes: Buffer.concat(parts), info: { title: v.name, author: v.author, license: v.license, source: `https://sketchfab.com/3d-models/${v.uid}`, ask: v.ask } });
+    return await objects.handle('add', { name: v.name, bytes: Buffer.concat(parts), info: { title: v.name, author: v.author, license: v.license, source: `https://sketchfab.com/3d-models/${v.uid}`, ask: v.ask, any: !!v.any } });
   } catch (e) { return oops(e); } finally { if (job === mine) job = null; }
 }
 async function handle(action, v, tell) {
@@ -77,4 +83,4 @@ async function handle(action, v, tell) {
   if (action === 'site') { if (Object.hasOwn(SITES, v)) shell.openExternal(SITES[v]); return null; }
   throw new Error('action inconnue');
 }
-module.exports = { handle, score, tidy };
+module.exports = { handle, score, tidy, things };

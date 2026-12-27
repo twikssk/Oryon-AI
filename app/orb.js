@@ -11,11 +11,12 @@ const orb = (() => {
     speak: [0.9, 0.95, 1.1, 0.85, 0.42, 0.7, 0, 1],
   };
   let asleep = false, mode = 'idle', level = 0, lv = 0, cur = [...MODES.idle], dim = 1, dimTo = 1, t = 20, spin = 0, fly = 0, speed = 0;
+  const BASE = { code: ['#ff2436', '#ff8a5c'], image: ['#a03cff', '#ff7ad9'] }; // couleurs d'origine des sphères de Coder et Images
   let cool = [0.3, 0.72, 1], warm = [1, 0.69, 0.16];
   const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].map((v) => (v / 255) ** 1.6); };
   const api = {
     color(a, b) { cool = rgb(a); if (b) warm = rgb(b); },
-    pause(v) { asleep = v; }, work() {}, async travel(_dir, swap) { swap(); }, get view() { return null; }, mark() { return null; },
+    pause(v) { asleep = v; }, work() {}, skin() {}, studio() {}, base: (k) => BASE[k], async travel(_dir, swap) { swap(); }, get view() { return null; }, mark() { return null; },
     set(s) { if (s.mode) { mode = s.mode; document.body.dataset.mode = mode; if (mode === 'idle' || mode === 'think') level = 0; } if (s.level != null) level = s.level; },
     dim(v) { dimTo = v; },
     async planet() { return false; }, async car() { return false; }, doors() { return false; }, get vehicle() { return null; }, get body() { return ''; }, async show() { return false; }, marks() {}, drag() {}, fling() {}, zoom() {}, pick() { return null; }, at() { return null; }, get place() { return null; },
@@ -43,23 +44,48 @@ vec4 place(vec2 p){return vec4((mid+p*R)/size*2.-1.,0,1);}
 
   // Cœur et anneaux
   const core = program(HEAD + `out vec2 p;void main(){p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.4-2.2;gl_Position=place(p);}`, HEAD + `
-in vec2 p;out vec4 o;uniform float hide,pale;
+in vec2 p;out vec4 o;uniform float hide,pale,look,rings,blend,seen;
 float band(float r,float at,float w){float a=fwidth(r)*1.1;return 1.-smoothstep(w,w+a,abs(r-at));}
 // Anneau découpé en segments inégaux qui tournent
 float dash(float a,float n,float s,float k){float x=(a/6.28318+s*spin)*n,i=floor(x),f=fract(x);float keep=step(k,hash(mod(i,n)+n*3.1));return keep*smoothstep(0.,.06,f)*smoothstep(1.,.9,f);}
 void main(){
   float r=length(p),a=atan(p.y,p.x)+3.14159;vec3 c=vec3(0);
-  vec3 ice=mix(cool,vec3(1),pale-.33*hide*pale/.55);
+  vec3 ice=mix(cool,vec3(1),pale-.33*hide*pale/.55),tone=cool;
+  if(blend>.001){float k=blend*smoothstep(.30,.68,fbm(p*1.5+vec2(T*.07,-T*.05)));ice=mix(ice,mix(warm,vec3(1),pale*.5),k);tone=mix(cool,warm,k);}
   // matière à l'intérieur : filaments étirés
   float cs=cos(T*.05),sn=sin(T*.05);vec2 q=mat2(cs,-sn,sn,cs)*p;
   float warp=fbm(q*2.2+T*.12);float n=fbm(vec2(q.x*2.4,q.y*8.)+warp*2.6+vec2(T*.16,0));
   float fil=pow(1.-abs(2.*n-1.),7.);
-  float in1=smoothstep(.93,.5,r);
-  c+=ice*fil*in1*(.85+.8*lv)*glow;
-  c+=cool*in1*(.05+.07*warp)*glow;
+  float in1=smoothstep(.93,.5,r),disc=smoothstep(.95,.88,r),z=sqrt(max(0.,1.-r*r/.88)),heart=1.;vec3 m=vec3(0);
+  if(look<.5)m=ice*fil*in1*(.85+.8*lv)+tone*in1*(.05+.07*warp);
+  else if(look<1.5){ // plasma : une matière épaisse qui bout
+    float w=fbm(q*2.6+vec2(warp*3.,-T*.14)),v=smoothstep(.22,.78,w);
+    m=mix(tone*.35,ice,v)*(v*v*1.25+.10)*disc*(.35+.75*z)*(1.+.8*lv)+tone*pow(1.-abs(2.*w-1.),9.)*disc*.8;heart=.55;
+  }else if(look<2.5){ // cristal : des facettes
+    vec2 g=q*(3.1+1.1*r*r)+3.,b=floor(g),f=fract(g);float d1=9.,d2=9.,id=0.;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 e=vec2(x,y),h=vec2(hash2(b+e),hash2(b+e+37.));vec2 v=e+.5+.38*sin(T*.35+6.28*h)-f;float k=dot(v,v);if(k<d1){d2=d1;d1=k;id=h.x;}else if(k<d2)d2=k;}
+    float e=sqrt(d2)-sqrt(d1);m=(ice*(.05+.40*pow(.5+.5*sin(T*.6+id*40.),3.))+ice*smoothstep(.09,.0,e)*.75+tone*exp(-e*7.)*.30)*disc*(.55+.6*z)*(1.+.9*lv);heart=.6;
+  }else if(look<3.5){ // hologramme : un globe de lignes, devant et derrière
+    for(int s=0;s<2;s++){float d=s==0?1.:-1.;vec3 n=vec3(p/.938,z*d);float t=T*.32,l=.35;n=vec3(n.x,cos(l)*n.y-sin(l)*n.z,sin(l)*n.y+cos(l)*n.z);n=vec3(cos(t)*n.x+sin(t)*n.z,n.y,cos(t)*n.z-sin(t)*n.x);
+      float a1=sin(atan(n.x,n.z)*9.),a2=sin(asin(clamp(n.y,-1.,1.))*12.),k=max(1.-smoothstep(.6,1.7,abs(a1)/max(fwidth(a1),.0001)),1.-smoothstep(.6,1.7,abs(a2)/max(fwidth(a2),.0001)));m+=ice*k*(s==0?.75:.20)*step(r,.93);}
+    m*=1.+.8*lv;m+=tone*disc*(.05+.05*sin(p.y*90.-T*5.));heart=.35;
+  }else if(look<4.5){ // vortex : des bras qui s'enroulent
+    float s=.5+.5*sin(a*3.+log(r+.03)*5.5+T*1.1+warp*2.2),u=.5+.5*sin(a*5.+log(r+.03)*9.+T*1.7);
+    m=(ice*pow(s,3.)*1.05+tone*pow(u,6.)*.5)*disc*smoothstep(.10,.34,r)*(.5+.8*n)*(1.+.9*lv);heart=.75;
+  }else if(look<5.5){ // étoiles : une boule de points
+    for(int s=0;s<2;s++){float d=s==0?1.:-1.;vec3 n=vec3(p/.938,z*d);float t=T*.22;n=vec3(cos(t)*n.x+sin(t)*n.z,n.y,cos(t)*n.z-sin(t)*n.x);
+      float la=asin(clamp(n.y,-1.,1.)),lo=atan(n.x,n.z)/6.28318+.5;vec2 g=vec2(lo*34.,(la/3.14159+.5)*17.),b=floor(g),h=vec2(hash2(b+3.),hash2(b+71.));vec2 v=(fract(g)-.25-.5*h)*vec2(max(cos(la),.15),1.);
+      float on=step(.22,hash2(b+19.)),sz=.10+.13*h.x;m+=mix(ice,vec3(1),.3*h.y)*on*(smoothstep(sz,sz*.25,length(v))*2.6+exp(-dot(v,v)*26.)*.7)*(s==0?1.:.35)*(.55+.45*sin(T*(1.+2.*h.y)+h.x*40.))*step(r,.93)*(1.+1.2*lv);}
+    m+=tone*disc*(.05+.22*warp*warp);heart=.45;
+  }else{ // ondes : des lignes qui bougent avec la voix
+    float y=p.y*15.+(noise(vec2(p.x*3.2+T*.35,floor(p.y*3.)+T*.2))-.5)*(1.6+7.*lv)*exp(-p.x*p.x*4.)+sin(p.x*7.+T*1.3)*.35;float k=abs(fract(y)-.5),e=fwidth(y);
+    m=(ice*(1.-smoothstep(e*.6,e*1.9,k))*.85+tone*exp(-k*7.)*.22)*disc*(.35+.75*z)*(1.+.6*lv);heart=.35;
+  }
+  c+=m*glow*seen;
   // cœur, légèrement écrasé
   float rc=length(p*vec2(.82,1.12));
-  c+=mix(vec3(1),ice,.25)*(exp(-rc*rc*(15.-5.*lv))*.55*(.45+.9*n)+exp(-rc*rc*60.)*1.5)*glow*(.85+.35*lv);
+  c+=mix(1.,heart,seen)*mix(vec3(1),ice,.25)*(exp(-rc*rc*(15.-5.*lv))*.55*(.45+.9*n)+exp(-rc*rc*60.)*1.5)*glow*(.85+.35*lv);
+  vec3 body=c;c=vec3(0);
   // anneaux fins
   c+=ice*band(r,.44,.003)*dash(a,26.,.05,.2)*.5;
   c+=ice*band(r,.56,.006)*dash(a,60.,-.03,.35)*.55;
@@ -68,11 +94,13 @@ void main(){
   c+=ice*band(r,.80,.002)*.55;
   c+=ice*band(r,.865,.012)*dash(a,44.,-.045,.4)*.5;
   c+=ice*band(r,.925,.002)*.5;
+  c*=rings;
   // anneau principal
   float d=abs(r-1.-.018*lv*sin(a*3.+T*3.));
-  c+=mix(ice,vec3(1),.4)*(1.-smoothstep(.010,.022,d))*1.5*glow;
-  c+=cool*exp(-d*16.)*.55*glow;
+  c+=mix(ice,vec3(1),.4)*(1.-smoothstep(.010,.022,d))*1.5*glow*min(1.,.18+rings);
+  c+=tone*exp(-d*16.)*.55*glow;c+=body;
   c*=1.-hide;// la Terre prend la place du cœur ; la couronne autour reste
+  body=c;c=vec3(0);
   // couronne extérieure
   c+=ice*band(r,1.10,.002)*.30;
   c+=ice*band(r,1.135,.014)*dash(a,90.,.035,.55)*.34;
@@ -80,7 +108,7 @@ void main(){
   // repères chauds
   c+=warm*band(r,1.20,.012)*dash(a,14.,-.02,.80)*1.1;
   c+=warm*band(r,.80,.016)*dash(a,30.,.03,.93)*1.2*(1.-hide);
-  o=vec4(c,1);
+  o=vec4(body+c*rings,1);
 }`);
   // Un astre : sa carte, sa lumière, son atmosphère, ses anneaux. kind : 0 planète, 1 Terre (nuages, mer, villes), 2 Soleil.
   // « show » le fait apparaître morceau par morceau.
@@ -244,8 +272,15 @@ void main(){
   const into = (o) => { gl.bindFramebuffer(gl.FRAMEBUFFER, o ? o.fb : null); gl.viewport(0, 0, o ? o.w : cv.width, o ? o.h : cv.height); };
   const bind = (o, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, o.tex); };
   // Espace Code : la sphère nue, d'une autre couleur, posée à un endroit de la page. job : { x, y, r (pixels), dim, tint }, null pour revenir
-  let job = null; const spot = { k: 0, x: 0, y: 0, r: 0 };
-  api.work = (j) => { if (j && !job) { Object.assign(spot, { x: j.x, y: j.y, r: j.r }); dim = Math.max(j.dim, 0.5); } else if (!j && job) dim = dimTo; job = j && { ...j, tint: j.tint.map(rgb) }; if (j) aura = job.tint; };
+  let job = null, asked0 = null, stage = false; const spot = { k: 0, x: 0, y: 0, r: 0 };
+  // L'apparence choisie pour la sphère de chaque espace (spheres.js)
+  const PLAIN = { a: '', b: '', style: 0, blend: 0, size: 1, glow: 1, speed: 1, sparks: 1, rings: 1, arc: false }, SKINS = { chat: PLAIN, code: PLAIN, image: PLAIN }, skin = { ...PLAIN, seen: 1 }; let hue = 0;
+  const wheel = (h) => [0, 4, 2].map((k) => Math.max(0.02, Math.min(1, Math.abs((h * 6 + k) % 6 - 3) - 1)) ** 1.4), mine = () => SKINS[job ? job.who : 'chat'] || PLAIN;
+  const colours = () => { const s = mine(), who = job ? job.who : 'chat', b = s.arc ? [wheel(hue), wheel(hue + 0.28)] : who === 'chat' || !BASE[who] ? [cool, warm] : BASE[who].map(rgb); return s.arc ? b : [s.a ? rgb(s.a) : b[0], s.b ? rgb(s.b) : b[1]]; };
+  function wear(dt) { const s = mine(), k = Math.min(1, dt * 4); for (const n of ['blend', 'size', 'glow', 'speed', 'sparks', 'rings']) skin[n] += (s[n] - skin[n]) * k; if (skin.style !== s.style) { skin.seen = Math.max(0, skin.seen - dt * 5); if (!skin.seen) skin.style = s.style; } else skin.seen = Math.min(1, skin.seen + dt * 3); if (s.arc) hue = (hue + dt * 0.035 * s.speed) % 1; }
+  api.skin = (who, s) => { SKINS[who] = { ...PLAIN, ...s }; };
+  api.studio = (j) => { if (j) { stage = false; const back = asked0; api.work(j); asked0 = back; stage = true; } else if (stage) { stage = false; api.work(asked0); } }; // l'atelier des sphères emprunte la scène, puis la rend
+  api.work = (j) => { asked0 = j; if (stage) return; if (j && !job) { Object.assign(spot, { x: j.x, y: j.y, r: j.r }); dim = Math.max(j.dim, 0.5); } else if (!j && job) dim = dimTo; job = j && { ...j }; if (j) aura = colours(); };
   // Voyage de côté entre deux vues : ce qui est affiché sort d'un bord, les étoiles filent, la suite arrive par l'autre. dir : 1 vers la droite
   let trip = null, slid = 0, gust = 0, aside = 0, lean = 0, leanTo = 0; const TRIP = 1500;
   api.travel = (dir, swap) => new Promise((done) => {
@@ -259,7 +294,7 @@ void main(){
   function use({ p, u }, W, H, unit) {
     gl.useProgram(p); const [, wave, glow, spark, , , hot] = cur;
     gl.uniform2f(u.size, W, H); job ? gl.uniform2f(u.mid, spot.x * ratio + (aside + lean) * W, H - spot.y * ratio) : gl.uniform2f(u.mid, W / 2 + (aside + lean) * W, H * 0.555); gl.uniform1f(u.R, unit); gl.uniform1f(u.T, t); gl.uniform1f(u.spin, spin); gl.uniform1f(u.lv, lv);
-    gl.uniform1f(u.wave, wave); gl.uniform1f(u.glow, glow); gl.uniform1f(u.spark, spark); gl.uniform1f(u.hot, hot); gl.uniform3fv(u.cool, aura[0]); gl.uniform3fv(u.warm, aura[1]);
+    gl.uniform1f(u.wave, wave); gl.uniform1f(u.glow, glow * skin.glow); gl.uniform1f(u.spark, spark * skin.sparks); gl.uniform1f(u.hot, hot); gl.uniform3fv(u.cool, aura[0]); gl.uniform3fv(u.warm, aura[1]);
   }
   function soften(from, a, b, w, h, spread) {
     fit(a, w, h); fit(b, w, h); gl.useProgram(blur.p); gl.uniform1i(blur.u.src, 0);
@@ -367,7 +402,7 @@ void main(){
   function drive(dt) {
     const r = ride; r.glare = Math.max(0, r.glare - dt * 1.4); lean += (leanTo - lean) * Math.min(1, dt * 5); if (r.aim) { const k = Math.min(1, dt * 5); r.yaw += (r.aim.yaw - r.yaw) * k; r.pitch += (r.aim.pitch - r.pitch) * k; r.rest = 5; if (Math.abs(r.aim.yaw - r.yaw) < 0.01) r.aim = null; } if (r.next !== r.car) { r.want = 1; r.show = Math.max(0, r.show - dt / 0.8); if (!r.show) { r.car = r.next; if (r.car) { r.roll = 14; r.yaw = 0.62; r.pitch = 0.2; r.size = r.want = 1; r.vx = r.vy = 0; r.door = 0; r.gates = (r.car.doors || []).map(() => 0); r.gateTo = r.gates.map(() => 0); } } } else if (r.car) r.show = Math.min(1, r.show + dt / 1.7);
     if (r.next === r.car && r.show > 0.85) r.door += Math.max(-dt / 1.1, Math.min(dt / 1.4, r.doorTo - r.door)); if (r.next === r.car && r.show > 0.85) r.gates = r.gates.map((g, i) => g + Math.max(-dt / 1.1, Math.min(dt / 1.4, r.gateTo[i] - g))); if (r.hold) r.rest = Math.max(r.rest, 1); r.rest = Math.max(0, r.rest - dt); r.yaw += r.vx * dt; r.pitch += r.vy * dt; const k = Math.exp(-dt * 3); r.vx *= k; r.vy *= k; r.size *= Math.exp(Math.log(r.want / r.size) * Math.min(1, dt * 8));
-    if (!r.rest) { r.yaw -= dt * 0.28; r.pitch += (0.2 - r.pitch) * Math.min(1, dt * 0.8); } r.pitch = Math.max(0.04, Math.min(1.2, r.pitch)); r.roll *= Math.exp(-dt * 0.9); r.wheel += r.roll * dt;
+    if (!r.rest) { if (r.car?.flat) r.yaw += (0.3 + Math.sin(performance.now() / 2600) * 0.5 - r.yaw) * Math.min(1, dt * 1.2); /* un tableau se balance, sans jamais se mettre de profil */ else r.yaw -= dt * 0.28; r.pitch += (0.2 - r.pitch) * Math.min(1, dt * 0.8); } r.pitch = Math.max(0.04, Math.min(1.2, r.pitch)); r.roll *= Math.exp(-dt * 0.9); r.wheel += r.roll * dt;
   }
   const tintOf = (c) => rgb(TINTS[c] || cars.COLORS[c] || (c?.[0] === '#' ? c : '#86a3c4')).map((v, i, a) => v / Math.max(...a) * 0.95);
   const onCar = () => ride.car && ride.car === ride.next && ride.show > 0.7;
@@ -526,6 +561,7 @@ void main(){
       if (!goal.r && goal.w <= 7 && !marks.some((m) => !m.main)) { use(pin, W, H, unit); { const [x, y, z] = project(goal.y, goal.x, T); gl.uniform2f(pin.u.mid, z > 0 ? x : -9999, y); } gl.uniform1f(pin.u.show, glowOf); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     }
   }
+  const showWorld = () => (job ? 0 : Math.max(ease(sys), ease(ride.show)));
   function draw(dt) {
     const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     ratio = Math.min(devicePixelRatio || 1, 1.5);
@@ -536,17 +572,17 @@ void main(){
     speed = calm.matches ? 0.002 : (0.04 + 0.05 * Math.max(0, cur[0] - 0.35) + 0.03 * lv) * (0.35 + 0.65 * dim); fly += dt * speed;
     if (sys || sysTo) advance(dt); else if (drawn) label(W, H, BODIES.terre);
     if (ride.car || ride.next) drive(dt); const tinted = ride.spec && tintOf(ride.spec.shade || ride.spec.color || ride.spec.tint);
-    const paint = job ? job.tint : tinted ? [tinted, tinted.map((v) => v + (1 - v) * 0.55)] : sysTo && focus ? SHADES[focus] : [cool, warm]; aura = aura.map((c, i) => c.map((v, j) => v + (paint[i][j] - v) * Math.min(1, dt * 2.2)));
-    t += dt * (0.6 + cur[0] * 0.5); spin += dt * cur[0];
+    wear(dt); const own = colours(), paint = job ? own : tinted ? [tinted, tinted.map((v) => v + (1 - v) * 0.55)] : sysTo && focus ? SHADES[focus] : own; aura = aura.map((c, i) => c.map((v, j) => v + (paint[i][j] - v) * Math.min(1, dt * 2.2)));
+    t += dt * (0.6 + cur[0] * 0.5) * mix(skin.speed, 1, showWorld()); spin += dt * cur[0] * mix(skin.speed, 1, showWorld());
     const unit = (job ? spot.r * ratio : Math.min(W * 0.17, H * 0.205)) * (1 + lv * 0.05), showing = job ? 0 : 1; // les planètes et les voitures attendent dans l'autre vue
-    const parked = showing && ride.car && ride.show > 0 && dim > 0.02 && garage(W, H, unit); if (parked) gl.bindVertexArray(home); const gone = showing * Math.max(ease(sys), ease(ride.show));
+    const ball = unit * mix(skin.size, 1, showing * Math.max(ease(sys), ease(ride.show))); const parked = showing && ride.car && ride.show > 0 && dim > 0.02 && garage(W, H, unit); if (parked) gl.bindVertexArray(home); const gone = showing * Math.max(ease(sys), ease(ride.show));
     fit(scene, W, H); into(scene); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     if (dim > 0.02) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       const crown = () => {
-        use(core, W, H, unit); gl.uniform1f(core.u.hide, Math.min(1, gone * 1.6)); gl.uniform1f(core.u.pale, job ? 0.2 : 0.55); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        if (cur[1] > 0.02) { use(ribbon, W, H, unit); gl.uniform2f(ribbon.u.count, 200, 38); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 201, 114); }
-        use(sparks, W, H, unit); gl.drawArrays(gl.LINES, 0, 1500);
+        use(core, W, H, ball); gl.uniform1f(core.u.hide, Math.min(1, gone * 1.6)); gl.uniform1f(core.u.pale, job && job.who !== 'chat' ? 0.2 : mine().a || mine().arc ? 0.35 : 0.55); gl.uniform1f(core.u.look, skin.style); gl.uniform1f(core.u.seen, ease(skin.seen)); gl.uniform1f(core.u.rings, skin.rings); gl.uniform1f(core.u.blend, skin.blend * (1 - gone)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (cur[1] > 0.02) { use(ribbon, W, H, ball); gl.uniform2f(ribbon.u.count, 200, 38); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 201, 114); }
+        use(sparks, W, H, ball); gl.drawArrays(gl.LINES, 0, 1500);
       };
       const over = showing && cam.near > 0.02; // au-dessus d'un pays, l'anneau passe devant le globe
       if (!over) crown();
@@ -563,7 +599,7 @@ void main(){
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);     const n = Math.min(1600, Math.round(w * h / 850));
     for (const [sky, kind, count] of [[trails, gl.LINES, n * 2], [stars, gl.POINTS, n]]) {
       if (sky === trails && speed < 0.05 && !gust) continue;
-      use(sky, W, H, showing && cam.near > 0.01 ? Math.max(unit, BODIES[held].R) : unit * (1 + 0.75 * showing * ride.show * Math.max(1, ride.size))); { const f = job ? [spot.x * ratio + (aside + lean) * W, H - spot.y * ratio] : [W / 2 + (aside + lean) * W, H * 0.555]; gl.uniform2f(sky.u.ball, ...f); gl.uniform2f(sky.u.mid, W / 2, H * 0.555); gl.uniform1f(sky.u.slid, slid); gl.uniform1f(sky.u.gust, gust); } gl.uniform3fv(sky.u.cool, job ? job.tint[0] : cool); gl.uniform3fv(sky.u.warm, job ? job.tint[1] : warm); gl.uniform1f(sky.u.px, ratio); gl.uniform1f(sky.u.dim, dim); gl.uniform1f(sky.u.fly, fly); gl.uniform1f(sky.u.trail, speed * 0.9); gl.drawArrays(kind, 0, count);
+      use(sky, W, H, showing && cam.near > 0.01 ? Math.max(unit, BODIES[held].R) : unit * (1 + 0.75 * showing * ride.show * Math.max(1, ride.size))); { const f = job ? [spot.x * ratio + (aside + lean) * W, H - spot.y * ratio] : [W / 2 + (aside + lean) * W, H * 0.555]; gl.uniform2f(sky.u.ball, ...f); gl.uniform2f(sky.u.mid, W / 2, H * 0.555); gl.uniform1f(sky.u.slid, slid); gl.uniform1f(sky.u.gust, gust); } gl.uniform3fv(sky.u.cool, own[0]); gl.uniform3fv(sky.u.warm, own[1]); gl.uniform1f(sky.u.px, ratio); gl.uniform1f(sky.u.dim, dim); gl.uniform1f(sky.u.fly, fly); gl.uniform1f(sky.u.trail, speed * 0.9); gl.drawArrays(kind, 0, count);
     }
     gl.disable(gl.BLEND);
   }
