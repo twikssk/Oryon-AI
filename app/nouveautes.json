@@ -1,4 +1,5 @@
 {
+  "2.140.0": ["🎚️ Tes propres sons dans Prod | Bouton « Mes sons » : ajoute tes kicks, 808, mélodies et boucles. Oryon devine à quoi chacun sert, trouve sa note, et le joue dans ta prod. Ils restent dans ta liste pour les prochaines."],
   "2.139.0": ["🎯 Que tes kills à toi | Le montage lit le nom du tueur : les kills d’un allié que tu regardes après ta mort sont écartés, et chaque extrait s’arrête avant le rapport de combat."],
   "2.138.0": ["🎯 Le montage de tes kills | Mets une partie de Valorant dans Montage et dis « que mes kills » : Oryon les trouve tout seul, met les transitions, un flash et un coup de zoom sur chaque kill, et cale tout sur la musique."],
   "2.137.0": ["🎤 Déplace tes voix de piste en piste | Dans « Morceau », glisse une voix vers le haut ou le bas : elle se colle à côté des autres. Le bouton « Ranger les voix » les regroupe d’un coup."],

@@ -95,6 +95,6 @@ globalThis.sono = (() => {
   function fill(bag, notes, chans) { bags.set(bag, { notes, data: [0, 1].map((c) => { const s = chans[c] || chans[0], d = new Int16Array(s.length); for (let i = 0; i < d.length; i++) d[i] = Math.max(-32768, Math.min(32767, Math.round(s[i] * 32768))); return d; }) }); for (const k of [...cache.keys()]) if (NEED[k.replace(/^d\|/, '').split('|')[0]]?.includes(bag)) cache.delete(k); }
   // La salle : un écho dense qui s'éteint, pour la réverbération
   function room(sec = 2.6, seed = 5) { return noise(sec, seed, (x, t, f) => f(x, 7800 * exp(-t * 1.3) + 700) * exp(-t * 6.2 / sec) * Math.min(1, t / 0.012)); }
-  return { SR, INST, DRUM, KITS, missing, tag, fill, note, hit, room, hz, dice };
+  return { SR, INST, DRUM, KITS, missing, tag, fill, even, note, hit, room, hz, dice };
 })();
 if (typeof module !== 'undefined') module.exports = globalThis.sono;
