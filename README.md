@@ -21,7 +21,7 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Faire apparaître presque tout** : « c'est quoi la Joconde ? », et il te la montre en t'en parlant.
 - **Dessiner des plans en 3D** : maison, meubles, murs, à modifier à la souris, à partir d'une phrase ou d'une photo, puis à visiter.
 - **Faire des prods** : choisis un style ou décris ce que tu veux, il compose. Change tout à la main, enregistre ta voix avec autotune, exporte en WAV ou MP3.
-- **Monter tes vidéos** : couper, texte, musique, sous-titres automatiques, motion design, export MP4.
+- **Monter tes vidéos** : « fais un montage dynamique avec une musique », et il choisit les moments, compose la musique et coupe sur le rythme. Avec une partie de Valorant, « que mes kills » cherche tes kills. Et à la main : couper, texte, sous-titres automatiques, motion design, export MP4.
 - **Créer des vidéos** sur ton PC, jusqu'à 20 secondes avec le son, si ta machine est assez puissante.
 - **Suivre tes habitudes avec des skills** : tape `/` pour choisir une façon de travailler, crée les tiens ou importe-les.
 - **Explorer la Terre et l'espace en 3D** : « montre-moi Tokyo », puis zoome jusqu'aux rues.

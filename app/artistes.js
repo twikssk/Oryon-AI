@@ -3,21 +3,26 @@ globalThis.artistes = (() => {
   const P = globalThis.prod || require('./prod.js'), S = globalThis.sono || require('./sono.js'), flat = (t) => String(t ?? '').replace(/œ/g, 'oe').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’'`´]/g, ' ').replace(/\$/g, 's').replace(/[^a-z0-9.]+/g, ' ').replace(/\./g, '').replace(/\s+/g, ' ').trim(), key = (t) => flat(t).replace(/ /g, '');
   // modèles d'ambiance : [style, tempo bas, tempo haut, gamme, sons de la mélodie, nappe, ambiance]
   const M = {
-    sombre: ['trap', 132, 146, 'min', ['piano', 'violons', 'cloche'], 'choeur', 'sombre'], melo: ['melo', 130, 146, 'min', ['guitare', 'piano', 'flute'], 'nappe', 'mélodique'], epique: ['trap', 128, 144, 'min', ['violons', 'piano', 'choeur'], 'violons', 'épique et sombre'], rage: ['trap', 144, 160, 'min', ['lead', 'verre', 'pluck'], 'nappe', 'électrique'],
+    nuit: ['sombre', 115, 121, 'min', ['piano', 'violons', 'feutre'], 'violons', 'sombre'], sombre: ['lourd', 126, 142, 'min', ['piano', 'violons', 'choeur'], 'choeur', 'sombre'], melo: ['melo', 130, 146, 'min', ['guitare', 'piano', 'flute'], 'nappe', 'mélodique'], epique: ['trap', 128, 144, 'min', ['violons', 'piano', 'choeur'], 'violons', 'épique et sombre'], rage: ['rage', 150, 166, 'min', ['rage', 'lead', 'verre'], 'nappe', 'électrique'], plugg: ['plugg', 126, 142, 'min', ['clochette', 'verre', 'boite'], 'nappe', 'planante'], jerk: ['jerk', 142, 160, 'min', ['clochette', 'lead', 'pluck'], 'nappe', 'nerveuse'], detroit: ['detroit', 94, 106, 'min', ['piano', 'cloche', 'pizz'], 'violons', 'sombre'], jdrill: ['jdrill', 138, 150, 'min', ['voix', 'piano', 'cloche'], 'choeur', 'nerveuse et sombre'], newjazz: ['newjazz', 140, 158, 'min', ['rhodes', 'verre', 'clochette'], 'nappe', 'planante'],
     drill: ['drill', 140, 145, 'min', ['piano', 'violons', 'cloche'], 'choeur', 'sombre'], drillo: ['drill', 138, 143, 'phry', ['violons', 'piano', 'choeur'], 'violons', 'froide et sombre'], drillm: ['drill', 140, 145, 'min', ['guitare', 'piano', 'flute'], 'nappe', 'mélodique'], jersey: ['jersey', 136, 150, 'min', ['pluck', 'cloche', 'piano'], 'choeur', 'nerveuse et sombre'], jerseys: ['jersey', 120, 130, 'min', ['violons', 'piano', 'choeur'], 'violons', 'sombre'],
-    cloud: ['planant', 124, 142, 'min', ['verre', 'pluck', 'guitare'], 'nappe', 'planante'], rnb: ['rnb', 126, 142, 'min', ['rhodes', 'guitare', 'cloche'], 'nappe', 'douce'], afro: ['afro', 100, 112, 'min', ['guitare', 'kalimba', 'pluck'], 'nappe', 'dansante'], latin: ['reggaeton', 90, 102, 'min', ['guitare', 'pluck', 'flute'], 'nappe', 'dansante'], club: ['pop', 116, 128, 'min', ['lead', 'pluck', 'piano'], 'nappe', 'dansante'],
+    brume: ['planant', 105, 121, 'min', ['onde', 'guitare', 'feutre', 'vibra'], 'brume', 'planante'], cloud: ['planant', 124, 142, 'min', ['verre', 'pluck', 'guitare'], 'nappe', 'planante'], rnb: ['rnb', 126, 142, 'min', ['rhodes', 'guitare', 'cloche'], 'nappe', 'douce'], afro: ['afro', 100, 112, 'min', ['guitare', 'kalimba', 'pluck'], 'nappe', 'dansante'], latin: ['reggaeton', 90, 102, 'min', ['guitare', 'pluck', 'flute'], 'nappe', 'dansante'], club: ['pop', 116, 128, 'min', ['lead', 'pluck', 'piano'], 'nappe', 'dansante'],
     boom: ['boombap', 85, 96, 'min', ['piano', 'rhodes', 'violons'], 'violons', 'classique'], pop: ['pop', 98, 122, 'maj', ['piano', 'guitare', 'pluck'], 'nappe', 'pop'], phonk: ['phonk', 130, 142, 'min', ['cowbell'], 'choeur', 'sombre'],
   };
-  const BASE = `sombre: Werenoi, Kaaris, Koba LaD, Zola, Leto, Lacrim, Sofiane, Kalash Criminel, Alkpote, Niro, Seth Gueko, Mac Tyer, Rohff, Vald, Kekra, Jok'Air, Bolemvn, Kodes, Favé, 21 Savage, Metro Boomin, Lil Baby, Future, Gunna, Young Thug, Cardi B, Migos, Offset
-melo: Ninho, PLK, Maes, Luv Resval, RK, Zed Yun Pavarotti, Lomepal, Timar, Hornet La Frappe, Da Uzi, Gazir, Dosseh, Fresh LaDouille, Rim'K, SDM, Zamdane, Nono La Grinta, Lil Durk, Juice WRLD, Polo G, Rod Wave, Post Malone
+  const BASE = `nuit: La Gui, Werenoi
+sombre: Kaaris, Koba LaD, Zola, Leto, Lacrim, Sofiane, Kalash Criminel, Alkpote, Niro, Seth Gueko, Mac Tyer, Rohff, Vald, Kekra, Jok'Air, Bolemvn, Kodes, 21 Savage, Metro Boomin, Lil Baby, Future, Gunna, Young Thug, Cardi B, Migos, Offset
+melo: Ninho, PLK, Maes, Luv Resval, RK, Zed Yun Pavarotti, Lomepal, Timar, Hornet La Frappe, Favé, Da Uzi, Gazir, Dosseh, Fresh LaDouille, Rim'K, SDM, Zamdane, Nono La Grinta, Lil Durk, Juice WRLD, Polo G, Rod Wave, Post Malone
 epique: SCH, Booba, Damso, Hayce Lemsi, Kaza, Travis Scott
-rage: Playboi Carti, Yeat, Ken Carson, Destroy Lonely, Trippie Redd, La Fève, Winnterzuko, Jwles
+rage: Playboi Carti, Yeat, Ken Carson, Destroy Lonely, Trippie Redd, OsamaSon, Winnterzuko
+plugg: 8ruki, La Fève, Jwles, Summrs, Autumn!
+jerk: Yuke, Nettspend, Xaviersobased
+detroit: Babyface Ray, BabyTron, Rio Da Yung OG, YN Jay, Icewear Vezzo
+jdrill: Kerchak
 drill: Gazo, Ziak, 1PLIKÉ140, La Rvfleuze, Pop Smoke, Fivio Foreign, Headie One, Digga D, Unknown T, Ashe 22, Gambino La MG
 drillo: Freeze Corleone, Osirus Jack, Zuukou Mayzie
 drillm: Central Cee, Tion Wayne, Ice Spice
-jersey: Kerchak, Guy2Bezbar
-jerseys: La Gui
-cloud: PNL, Laylow, So La Lune, Josman, MMZ, Luidji, Dinos, A$AP Rocky, Lil Uzi Vert, Don Toliver, Kid Cudi
+jersey: Guy2Bezbar
+brume: PNL, MMZ, So La Lune, Luidji
+cloud: Laylow, Josman, Dinos, A$AP Rocky, Lil Uzi Vert, Don Toliver, Kid Cudi
 rnb: Hamza, Rsko, Tiakola, Monsieur Nov, Dadju, Drake, The Weeknd, SZA, Bryson Tiller, PartyNextDoor, Brent Faiyaz, Chris Brown
 afro: Niska, Tayc, MHD, Naza, KeBlack, Vegedream, Franglish, Burna Boy, Wizkid, Rema, Tems, Davido, Asake, Ayra Starr, Genezio
 latin: Naps, Soolking, L'Algérino, Aya Nakamura, Lartiste, Bad Bunny, J Balvin, Karol G, Rauw Alejandro, Morad, Theodora
@@ -35,7 +40,7 @@ phonk: Kordhell, DVRST, Ghostemane`;
   function get(name) { const k = key(name); if (!k) return null; const m = mine[k]; if (m && (m.from === 'toi' || !known.has(k)) && (m.from !== 'web' || Date.now() - m.at < 60 * 864e5)) return { ...m }; if (known.has(k)) return { ...of(known.get(k)), name: show.get(k), from: 'base' }; if (k.length >= 5) for (const [q, v] of [...Object.keys(mine).map((x) => [x, mine[x]]), ...[...known.keys()].map((x) => [x, null])]) if (q.length >= 5 && near(k, q)) return v ? { ...v } : get(show.get(q)); return null; }
 
   // ---------- comprendre la phrase ----------
-  const GENRE = /\b(?:trap|drill|jersey|phonk|boom ?bap|old ?school|lo ?fi|chill|cloud|planant\w*|rnb|r n b|reggaeton|latino|dembow|afro\w*|amapiano|zouk|house|techno|electro|edm|dnb|drum|jungle|pop|rap|sombre|triste|joyeu\w*|melanco\w*|orient\w*|piano|guitare|flute|violons?|808|bpm|mineur|majeur|club|ete|love|dur|dure|calme|doux|douce|rapide|lent\w*|francais\w*|americain\w*|uk|us|ca|cela|avant|moi|toi|film|jeu|annees?|ancien\w*)\b/;
+  const GENRE = /\b(?:trap|olivia valere?|rage|plugg?\w*|jerk|hood ?trap|detroit|new ?jazz|actuel\w*|moderne|moment|tendance|maintenant|aujourd|drill|jersey|phonk|boom ?bap|old ?school|lo ?fi|chill|cloud|planant\w*|rnb|r n b|reggaeton|latino|dembow|afro\w*|amapiano|zouk|house|techno|electro|edm|dnb|drum|jungle|pop|rap|sombre|triste|joyeu\w*|melanco\w*|orient\w*|piano|guitare|flute|violons?|808|bpm|mineur|majeur|club|ete|love|dur|dure|calme|doux|douce|rapide|lent\w*|francais\w*|americain\w*|uk|us|ca|cela|avant|moi|toi|film|jeu|annees?|ancien\w*)\b/;
   const LEAD = /^(?:(?:ok|oryon|orion|stp|bon|allez|et|tu peux|peux tu|tu pourrais|je veux(?: que tu)?|je voudrais|j aimerais(?: que tu)?|me|nous) )+/;
   const trim2 = (s) => s.replace(/^(?:du |de la |de l |de |d |des |le rappeur |la rappeuse |le chanteur |l artiste |rappeur )+/, '').replace(/ (?:stp|s il te plait|svp|merci|maintenant|a \d{2,3}(?: bpm)?|\d{2,3} ?bpm|en (?:do|re|mi|fa|sol|la|si)\b.*|avec .*|mais .*|et (?:mets?|ajoute|enleve|fais) .*|type ?beat|quand meme|si tu peux)$/g, '').trim();
   // le nom tel qu'il est écrit dans la phrase

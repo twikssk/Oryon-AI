@@ -35,6 +35,7 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Prix et bougies lus par l’IA : données publiques de Binance, Yahoo Finance et Swissquote.
 - Graphique avec TP et SL : [Lightweight Charts™](https://www.tradingview.com/), de TradingView, Copyright (c) 2025 TradingView, Inc., licence Apache 2.0.
 - Couleur des toits, relevée sur les photos aériennes officielles : [IGN](https://geoservices.ign.fr/) (France, Licence Ouverte), [swisstopo](https://www.swisstopo.admin.ch/), [basemap.at](https://basemap.at/) (CC BY 4.0), [PDOK](https://www.pdok.nl/) (CC BY 4.0), [PNOA, IGN España](https://pnoa.ign.es/) (CC BY 4.0), [USGS](https://www.usgs.gov/) et [GSI](https://maps.gsi.go.jp/) (Japon).
+- Vrais instruments de Prod (dossier `app/sons`, raccourcis et compressés) : violons, violoncelles, pizzicato, harpe et flûte de [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (Versilian Studios, CC0) ; vibraphone, kalimba, claps, congas et shaker de la [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0) ; piano à queue [SplendidGrandPiano](https://github.com/sfzinstruments/SplendidGrandPiano) (domaine public) ; guitare classique de [FreePats](https://github.com/freepats/spanish-classical-guitar) (CC0). Les synthés et les basses sont calculés par l'appli.
 
 ## Téléchargés par l'appli, depuis leur source
 - Écoute : Whisper (OpenAI, MIT), Silero VAD (MIT), mots-clés sherpa-onnx.

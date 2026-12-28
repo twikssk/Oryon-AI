@@ -512,6 +512,8 @@ ipcMain.handle('music', (_e, action, value) => music.handle(action, value));
 videos.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('videos', s); }, () => unload()); images.watch(videos.busy);
 let hearing = 0; // le son du PC : ouvert quelques secondes, seulement quand la personne clique sur « J'écoute » dans Prod
 ipcMain.handle('prods', async (_e, action, v) => {
+  if (action === 'sons') return JSON.parse(await fs.promises.readFile(path.join(__dirname, 'sons', 'sons.json'), 'utf8'));
+  if (action === 'son') { if (!/^[a-z]{3,14}$/.test(String(v))) throw new Error('son inconnu'); return fs.promises.readFile(path.join(__dirname, 'sons', v + '.ogg')); }
   if (action === 'entendre') { hearing = v ? Date.now() + 10000 : 0; return process.platform; }
   if (action === 'artiste') { // des titres de pages et de vidéos qui parlent de lui : seul le nom part sur internet
     if (settings.web === false) return { off: true }; const n = String(v || '').replace(/[\n"]+/g, ' ').trim().slice(0, 40); if (!n) return { l: [] }; const r = await Promise.allSettled([`${n} type beat`, `${n} song bpm`, `${n} rappeur style musique`].map((q) => web.search(q))); if (r.every((x) => x.status === 'rejected')) throw new Error('recherche impossible'); return { l: r.flatMap((x) => x.value || []).map((x) => ({ title: String(x.title).slice(0, 200), note: String(x.note || '').slice(0, 400) })) }; }
