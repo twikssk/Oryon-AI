@@ -2,7 +2,7 @@
 // Même méthode que le script officiel d'Ollama (scripts/install.ps1) : l'installeur vient d'ollama.com, sa signature est vérifiée, puis il tourne sans fenêtre et sans droits d'administrateur.
 const { app, powerSaveBlocker } = require('electron'), { spawn } = require('child_process'), { Readable } = require('stream'), { pipeline } = require('stream/promises'), fs = require('fs'), os = require('os'), path = require('path');
 const T = !app.isPackaged && process.env.TWIKS_INSTALL_TEST, WIN = process.platform === 'win32', CAN = WIN || !!T, URL0 = T ? T + '/OllamaSetup.exe' : 'https://ollama.com/download/OllamaSetup.exe', SETUP = 1.4e9;
-const MODELS = { 'qwen3.5:9b': 6.6e9, 'qwen3.5:4b': 3.4e9, 'qwen3.5:2b': 2.7e9 }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), go = (n) => (n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+const HOME = require('./modele.js'), MODELS = { ...(HOME.nom && { [HOME.court]: HOME.octets }), 'qwen3.5:9b': 6.6e9, 'qwen3.5:4b': 3.4e9, 'qwen3.5:2b': 2.7e9 }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), go = (n) => (n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 class Oops extends Error {} // un message déjà écrit pour la personne
 
 // Lance un programme de Windows et rend ce qu'il écrit. Un chemin passe par l'environnement, jamais dans la commande.
@@ -20,7 +20,8 @@ async function vram() {
   try { const m = best(await out('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], {}, 8000)); if (m) return m / 1024; } catch { /* pas de carte NVIDIA */ }
   try { return best(await ps("Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | ForEach-Object { $_.'HardwareInformation.qwMemorySize' }")) / 2 ** 30; } catch { return 0; }
 }
-const fit = (gpu, ram) => (gpu >= 7.5 ? 'qwen3.5:9b' : gpu >= 3.5 || ram >= 15 ? 'qwen3.5:4b' : 'qwen3.5:2b');
+// Oryon 1.5 dès qu'il tourne correctement : en entier sur la carte, ou aux trois quarts avec assez de mémoire vive
+const fit = (gpu, ram, own = !!HOME.nom) => (own && (gpu >= 7.5 || (gpu >= 5.5 && ram >= 15)) ? HOME.court : gpu >= 7.5 ? 'qwen3.5:9b' : gpu >= 3.5 || ram >= 15 ? 'qwen3.5:4b' : 'qwen3.5:2b');
 const signed = (t) => /^Valid\|/.test(t) && /(?:^|, )O=Ollama Inc\.(?:,|$)/.test(t.slice(6));
 const room = (d) => { for (let p = d; ; p = path.dirname(p)) { try { const s = fs.statfsSync(p); return s.bavail * s.bsize; } catch { if (p === path.dirname(p)) return Infinity; } } };
 
@@ -83,6 +84,7 @@ module.exports = ({ read, write, send, up, start, pull, stopPull, exe, done }) =
         if (mine.signal.aborted) throw new Error('pause'); progress('Je télécharge mon cerveau'); const before = got.model;
         const r = await pull(model, (p) => { got.model = Math.min(size.model, Math.max(p.done || 0, 0)); if (p.total > size.model) size.model = p.total; progress('Je télécharge mon cerveau'); }); if (r.ok) break; if (r.stopped || mine.signal.aborted) throw new Error('pause');
         if (/newer version|erreur 412/.test(r.error) && !newer) { newer = true; size.setup = SETUP; await setup(mine.signal); await engine(); continue; } // un Ollama trop ancien : on le met à jour
+        if (model === HOME.court && /introuvable|erreur 40[13]/.test(r.error)) { console.error('modèle maison', r.error); model = 'qwen3.5:9b'; size.model = MODELS[model]; got.model = 0; speed = []; write(NOTE, { on: true, model }); info = { ...info, model }; continue; } // retiré ou pas encore en ligne : son modèle de base prend la place
         n = got.model > before ? 1 : n + 1; console.error('modèle', r.error); if (/déjà en cours/.test(r.error)) throw new Oops(r.error); if (/espace|space/i.test(r.error)) throw new Oops('Il n’y a plus de place sur ton disque.'); if (n >= 6) throw new Oops('Le téléchargement n’avance plus. Vérifie ta connexion Internet.'); await sleep(T ? 50 : 3000 * n);
       }
       write(NOTE, { on: false, model }); done?.(model); return tell({ state: 'done', model, percent: 100 });
@@ -95,4 +97,4 @@ module.exports = ({ read, write, send, up, start, pull, stopPull, exe, done }) =
   function resume() { const n = read(NOTE, null); if (CAN && n?.on && !ctrl) run(n.model); }
   return { handle: (action, v) => ({ plan, go: () => { run(v ? String(v) : ''); return info; }, pause, state: () => info, forget: () => tell({ state: 'idle' }) }[action]?.() ?? null), resume, get on() { return !!ctrl; } };
 };
-Object.assign(module.exports, { fit, signed });
+Object.assign(module.exports, { fit, signed, vram });

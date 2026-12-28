@@ -30,21 +30,28 @@ const carParts = (() => {
     const found = []; for (const a of [1, -1]) for (const b of [1, -1]) { const l = ring.filter((s) => mid(s, 0) * a > 0 && s.lo[1] * b > 0).sort((p, q) => len(q, 2) - len(p, 2) || q.tris.length - p.tris.length); if (l[0]) found.push({ s: l[0], front: a > 0, side: b }); }
     if (found.length !== 4) return [];
     const list = found.map(({ s, front, side }) => { const x = mid(s, 0), z = mid(s, 2), r = len(s, 2) / 2; let inner = r; for (const k of s.tris) for (let q = 0; q < 3; q++) { const o = s.g.idx[k + q] * 14; inner = Math.min(inner, Math.hypot(s.g.data[o] - x, s.g.data[o + 2] - z)); } return { x, y: mid(s, 1), z, r, rim: inner > r * 0.5 && inner < r * 0.92 ? inner * 1.005 : r * 0.745, y0: Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])) - 0.09, y1: Math.max(Math.abs(s.lo[1]), Math.abs(s.hi[1])) + 0.07, front, side }; });
-    for (const g of [...groups]) {
+    const brakes = list.map(() => []); for (const g of [...groups]) {
       if (g.door != null || g.paint) continue; const keep = [], mine = list.map(() => []);
       for (const s of cache.get(g)) { const i = list.findIndex((w) => s.lo[1] * w.side > 0 && Math.abs(mid(s, 0) - w.x) < w.r && s.lo[0] > w.x - w.r * 1.03 && s.hi[0] < w.x + w.r * 1.03 && s.lo[2] > w.z - w.r * 1.03 && s.hi[2] < w.z + w.r * 1.03 && Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])) > w.y0 && Math.max(Math.abs(s.lo[1]), Math.abs(s.hi[1])) < w.y1); (i < 0 ? keep : mine[i]).push(s); }
       if (!mine.some((l) => l.length)) continue; const flat = (l) => l.flatMap((s) => s.tris);
       mine.forEach((l, i) => { if (!l.length) return; const w = list[i];
         // Un étrier est seul d'un côté de l'axe ; rayons, écrous et disques en font le tour.
-        const sx = l.reduce((t, s) => t + (mid(s, 0) - w.x) * s.tris.length, 0), sz = l.reduce((t, s) => t + (mid(s, 2) - w.z) * s.tris.length, 0), n = l.reduce((t, s) => t + s.tris.length, 0), off = Math.hypot(sx, sz) / n / w.r, named = /cal+iper|etrier|étrier|brake/i.test(g.name);
-        groups.push({ ...g, ...extract(g, flat(l)), wheel: i, cat: named || (off > 0.28 && n > 40) ? 'calliper' : 'rim' }); });
+        const sx = l.reduce((t, s) => t + (mid(s, 0) - w.x) * s.tris.length, 0), sz = l.reduce((t, s) => t + (mid(s, 2) - w.z) * s.tris.length, 0), n = l.reduce((t, s) => t + s.tris.length, 0), off = Math.hypot(sx, sz) / n / w.r, named = BRAKE.test(g.name), disc = !named && DISC.test(g.name);
+        if (!disc && (named || (off > 0.28 && n > 40))) { const src = { ...g }; for (const s of l) brakes[i].push({ g: src, s: { ...s, g: src } }); return; } groups.push({ ...g, ...extract(g, flat(l)), wheel: i, cat: disc ? 'trim' : 'rim', ...(disc && { brake: 'disque' }) }); });
       const rest = flat(keep); if (rest.length) { Object.assign(g, extract(g, rest)); cache.set(g, islands(g)); } else { groups.splice(groups.indexOf(g), 1); cache.delete(g); }
     }
+    // Dans le frein, chaque chose à sa place : le disque tourne autour de l'axe, l'étrier est posé d'un côté, les plaquettes sont de fines pièces glissées dedans
+    brakes.forEach((l, i) => {
+      const w = list[i], off = (s) => Math.hypot(mid(s, 0) - w.x, mid(s, 2) - w.z) / w.r, big = (s) => Math.max(len(s, 0), len(s, 2)), ys = (s) => [Math.min(Math.abs(s.lo[1]), Math.abs(s.hi[1])), Math.max(Math.abs(s.lo[1]), Math.abs(s.hi[1]))], side = l.filter(({ s }) => off(s) > 0.2 && off(s) < 0.85).map((o) => ({ ...o, a: areaOf(o.s) })).sort((p, q) => q.a - p.a), top = side[0], sets = new Map();
+      for (const { g, s } of l) { const o = off(s), [y0, y1] = ys(s), [m0, m1] = top ? ys(top.s) : [0, 0], inside = top && s !== top.s && s.lo[0] > top.s.lo[0] - 0.03 && s.hi[0] < top.s.hi[0] + 0.03 && s.lo[2] > top.s.lo[2] - 0.03 && s.hi[2] < top.s.hi[2] + 0.03, pad = inside && y1 - y0 < 0.035 && y0 > m0 + 0.004 && y1 < m1 - 0.004 && areaOf(s) > top.a * 0.05 && big(s) > w.r * 0.3, k = o < 0.2 ? 'disque' : o > 0.85 ? '' : pad ? 'plaquette' : 'etrier'; const key = g.mat + '|' + k; if (!sets.has(key)) sets.set(key, { g, k, t: [] }); sets.get(key).t.push(...s.tris); }
+      for (const { g, k, t } of sets.values()) groups.push({ ...g, ...extract(g, t), wheel: i, cat: k === 'etrier' ? 'calliper' : k ? 'trim' : 'rim', ...(k && k !== 'etrier' && { brake: k }) });
+    });
     return list;
   }
+  const BRAKE = /cal+iper|celiper|etrier|étrier|brake(?!.{0,2}(?:light|lamp|dis[ck]|rotor|pad))/i, DISC = /brake.{0,2}(?:dis[ck]|rotor)|(?:^|[^a-z])dis(?:c|k|que)s?(?![a-z])|rotor/i;
 
   // ---------- noms ----------
-  const KIND = [[/cal+iper|etrier|brake/i, 'calliper', 'Étriers'], [/tire|tyre|pneu/i, 'trim', 'Pneus'], [/(?:red|rouge).{0,8}(?:glass|verre)|light|lamp|phare|feu|optic|\bled\b/i, 'light', 'Phares et feux'], [/window|glass|vitre|windshield|verre/i, 'glass', 'Vitres'], [/seat.?belt|ceinture/i, 'interior', 'Ceintures'], [/interior|seat|siege|leather|cuir|cockpit|dash|steering|carpet|habitacle/i, 'interior', 'Intérieur'], [/carbon/i, 'trim', 'Carbone'], [/gril+e?|mesh|calandre/i, 'trim', 'Grille'], [/engine|moteur/i, 'trim', 'Moteur'], [/badge|logo|emblem/i, 'trim', 'Logos'], [/plate|plaque/i, 'trim', 'Plaque'], [/chrome/i, 'trim', 'Chromes'], [/base|under|chassis/i, 'trim', 'Dessous'], [/colou?red|plastic|trim|plastique/i, 'trim', 'Garnitures']];
+  const KIND = [[/cal+iper|etrier|brake(?!.{0,2}(?:light|lamp|dis[ck]|rotor|pad))/i, 'calliper', 'Étriers'], [/tire|tyre|pneu/i, 'trim', 'Pneus'], [/(?:red|rouge).{0,8}(?:glass|verre)|light|lamp|phare|feu|optic|\bled\b/i, 'light', 'Phares et feux'], [/window|glass|vitre|windshield|verre/i, 'glass', 'Vitres'], [/seat.?belt|ceinture/i, 'interior', 'Ceintures'], [/interior|seat|siege|leather|cuir|cockpit|dash|steering|carpet|habitacle/i, 'interior', 'Intérieur'], [/carbon/i, 'trim', 'Carbone'], [/gril+e?|mesh|calandre/i, 'trim', 'Grille'], [/engine|moteur/i, 'trim', 'Moteur'], [/badge|logo|emblem/i, 'trim', 'Logos'], [/plate|plaque/i, 'trim', 'Plaque'], [/chrome/i, 'trim', 'Chromes'], [/base|under|chassis/i, 'trim', 'Dessous'], [/colou?red|plastic|trim|plastique/i, 'trim', 'Garnitures']];
   function panel(s, L, W, H) { // où est ce morceau de tôle
     const x = mid(s, 0) / L, z = mid(s, 2) / H, wide = s.lo[1] < -W * 0.08 && s.hi[1] > W * 0.08;
     if (wide) return z > 0.86 ? 'Toit' : x > 0.33 && z < 0.5 ? 'Pare-chocs avant' : x > 0.08 ? 'Capot' : x < -0.18 ? (z > 0.62 ? 'Aileron' : z > 0.36 ? 'Hayon' : 'Pare-chocs arrière') : 'Carrosserie';
@@ -63,6 +70,7 @@ const carParts = (() => {
     const list = new Map(), used = new Map(); for (const g of groups) {
       const k = KIND.find(([r]) => r.test(g.name)); let label;
       if (g.paint) { g.cat = 'paint'; g.id = 'tole:' + g.panel; label = g.panel || 'Carrosserie'; }
+      else if (g.brake) { g.id = `${g.brake}:${g.mat}`; label = g.brake === 'disque' ? 'Disques de frein' : 'Plaquettes'; }
       else if (g.wheel != null) { g.id = `${g.cat}:${g.mat}`; label = g.cat === 'calliper' ? 'Étriers' : 'Jantes'; }
       else { const see = g.blend && !(k && k[1] === 'light'); g.cat = see ? 'glass' : k && !(k[1] === 'glass') ? k[1] : 'trim'; g.id = 'mat:' + g.mat + (g.cat === 'glass' ? 'v' : ''); label = see ? 'Vitres' : k && k[1] !== 'glass' ? k[2] : 'Pièce'; }
       if (!list.has(g.id)) { const n = (used.get(label) || 0) + 1; used.set(label, n); list.set(g.id, { id: g.id, cat: g.cat, label, n }); }

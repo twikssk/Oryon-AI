@@ -203,9 +203,20 @@ function say() {
   wake ? post('wake', { text: ok, lang }) : post('heard', { text: ok, lang, called: !!name });
 }
 
+// Sous-titres du montage : le son arrive par morceaux de 20 s, chaque phrase repart avec son moment
+let subs = null, cutSubs = 0;
+async function caption(m) {
+  if (m.id === cutSubs) return post('caption', { id: m.id, error: 'arrêté' }); await (ready ||= load(m.fr).catch((e) => { ready = null; throw e; }));
+  if (m.first) subs = { id: m.id, vad: new sherpa.Vad({ sileroVad: { model: await get('asr-models', 'silero_vad.onnx', 'Préparation du micro'), threshold: 0.45, minSilenceDuration: 0.3, minSpeechDuration: 0.15, windowSize: 512, maxSpeechDuration: 8 }, sampleRate: 16000, numThreads: 1, provider: 'cpu' }, 60), rest: new Float32Array(0) }; const s = subs; if (!s || s.id !== m.id) throw new Error('sous-titres perdus');
+  const x = Float32Array.from(m.samples), all = new Float32Array(s.rest.length + x.length); all.set(s.rest); all.set(x, s.rest.length); let i = 0;
+  const drain = async () => { while (!s.vad.isEmpty()) { const g = s.vad.front(false); s.vad.pop(); if (cutSubs === m.id) continue; const pad = new Float32Array(g.samples.length + 8000); pad.set(g.samples, 3200); let h = once(await hear(pad)); if (m.lang && h.lang !== m.lang && g.samples.length < 48000) h = once(await hear(pad, m.lang)); if (/[\p{L}\p{N}]/u.test(h.text) && !JUNK.test(h.text)) post('caption', { id: m.id, seg: { at: g.start / 16000, dur: g.samples.length / 16000, text: h.text } }); } };
+  for (; i + 512 <= all.length; i += 512) { s.vad.acceptWaveform(all.subarray(i, i + 512)); if (!s.vad.isEmpty()) await drain(); } s.rest = all.slice(i); if (m.last) { s.vad.flush(); await drain(); subs = null; } post('caption', { id: m.id, fed: true });
+}
 let queue = Promise.resolve(), mouth = Promise.resolve(); // deux files : il continue d'écouter pendant qu'il prépare ses phrases
 port.on('message', ({ data: m }) => {
   if (m.type === 'pcm') queue = queue.then(() => pcm(m.samples)).catch((e) => post('error', { message: e.message }));
+  else if (m.type === 'caption') queue = queue.then(() => caption(m)).catch((e) => { console.error(e); post('caption', { id: m.id, error: e.message }); });
+  else if (m.type === 'caption-stop') cutSubs = subs?.id || 0;
   else if (m.type === 'reset') queue = queue.then(() => { vad?.reset(); vad?.clear(); fed = 0; called = -1; pending = new Float32Array(0); talking = false; part = null; });
   else if (m.type === 'names') own = (m.list || []).map(flatCall).filter((x) => x.length >= 4);
   else if (m.type === 'teaching') teaching = !!m.on;

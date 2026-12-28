@@ -1,0 +1,26 @@
+// Plan 3D : prendre une photo avec la caméra, ou en importer une. La photo choisie s'affiche, on peut ajouter une mesure, puis planner.photo en fait un plan.
+globalThis.capture = (() => {
+  const SIDE = 1400; let shot = null, stream = null, cams = [], cam = 0, asked = 0, off = 0;
+  const now = () => globalThis.painter?.refresh();
+  function halt() { asked++; clearTimeout(off); stream?.getTracks().forEach((t) => t.stop()); stream = null; $('plLive').srcObject = null; api.camera(false); }
+  function close() { halt(); $('plCamera').hidden = true; now(); }
+  const WHY = { NotAllowedError: 'La caméra est bloquée. Autorise-la dans les réglages de confidentialité de ton ordinateur, puis réessaie.', NotFoundError: 'Je ne trouve pas de caméra. Branches-en une, ou importe une photo.', NotReadableError: 'La caméra est déjà utilisée par une autre appli. Ferme-la, puis réessaie.' };
+  async function open(id) {
+    halt(); const n = asked; $('plCamera').hidden = false; $('plSnap').disabled = true; $('plTurn').hidden = true; $('plSay').textContent = 'J’allume la caméra…'; now();
+    try {
+      if (!(await api.camera(true))) throw Object.assign(new Error('refusée'), { name: 'NotAllowedError' }); const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(id ? { deviceId: { exact: id } } : {}) }, audio: false }); if (n !== asked) return s.getTracks().forEach((t) => t.stop());
+      stream = s; $('plLive').srcObject = s; await $('plLive').play(); cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); if (n !== asked) return; cam = Math.max(0, cams.findIndex((d) => d.deviceId === s.getVideoTracks()[0].getSettings().deviceId)); $('plTurn').hidden = cams.length < 2; $('plSnap').disabled = false; $('plSay').textContent = 'Cadre l’objet, la pièce ou le plan en entier.'; $('plSnap').focus(); off = setTimeout(close, 300000);
+    } catch (e) { if (n !== asked) return; console.error('caméra', e.name, e.message); halt(); $('plSay').textContent = WHY[e.name] || 'La caméra ne démarre pas. Tu peux importer une photo.'; }
+  }
+  async function keep(src, w, h) { const k = Math.min(1, SIDE / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); drop(); shot = { bytes: new Uint8Array(await b.arrayBuffer()), url: URL.createObjectURL(b) }; $('plShotImg').src = shot.url; $('plWhere').textContent = ''; now(); $('pText').focus(); const mine = shot, w2 = await api.plan(null, 'who').catch(() => null); if (shot === mine) $('plWhere').textContent = !w2 ? 'Aucun de tes modèles ne voit les images. Installe qwen3.5:9b dans Modèles.' : w2.online ? 'Elle sera lue en ligne, par le modèle que tu as choisi.' : 'Elle reste sur ta machine.'; }
+  function drop() { if (shot) URL.revokeObjectURL(shot.url); shot = null; $('plShotImg').removeAttribute('src'); }
+  async function use(f) { if (!f || !/^image\//.test(f.type) && !/\.(?:jpe?g|png|webp|bmp|gif|avif)$/i.test(f.name)) { planner.say('Il me faut une image : JPEG, PNG ou WebP.', true); return false; } halt(); $('plCamera').hidden = true; try { if (f.size > 60e6) throw new Error('trop lourde'); const b = await createImageBitmap(f); await keep(b, b.width, b.height); b.close(); return true; } catch (e) { console.error('photo', e); planner.say('Cette image ne peut pas être lue. Essaie en JPEG ou en PNG.', true); now(); return false; } }
+  // Une image déjà dans l'appli (Discuter, onglet Image), avec la demande : tout part d'un coup dans Plan 3D
+  async function send(url, text) {
+    if (planner.busy) return false; const m = new Image(); m.src = url; await m.decode(); painter.setMode('plan'); await views.go('image'); await keep(m, m.naturalWidth, m.naturalHeight); $('pText').value = text; now(); $('pForm').requestSubmit(); return true;
+  }
+  $('plSnap').onclick = async () => { const v = $('plLive'); if (!v.videoWidth) return; v.pause(); await keep(v, v.videoWidth, v.videoHeight); close(); $('pText').focus(); }; $('plTurn').onclick = () => { cam = (cam + 1) % cams.length; open(cams[cam].deviceId); }; $('plStop').onclick = close;
+  $('plCam').onclick = () => ($('plCamera').hidden ? open() : close()); $('plPic').onclick = () => $('plPicFile').click(); $('plPicFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) use(f); }; $('plShotNo').onclick = () => { drop(); now(); };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('plCamera').hidden) { e.preventDefault(); close(); } });
+  return { open, close, use, send, drop, get shot() { return shot; }, get live() { return !$('plCamera').hidden; }, draw(on, busy) { $('plShot').hidden = !on; $('plCam').disabled = $('plPic').disabled = busy; $('plShotView').hidden = !shot || !$('plCamera').hidden; $('plShotNo').hidden = busy; $('plShotText').textContent = busy ? 'Je la regarde…' : 'J’en fais un plan 3D. Ajoute une vraie mesure si tu en as une, puis clique sur Créer.'; } };
+})();

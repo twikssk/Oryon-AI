@@ -18,6 +18,9 @@ Oryon AI s'appuie sur le travail de beaucoup de monde. Chaque composant garde sa
 | [pyflakes](https://github.com/PyCQA/pyflakes), [acorn](https://github.com/acornjs/acorn), [globals](https://github.com/sindresorhus/globals), pour relire le code | MIT |
 | [eslint-scope](https://github.com/eslint/js) | BSD 2 clauses |
 | [Pillow](https://github.com/python-pillow/Pillow), [NumPy](https://github.com/numpy/numpy) | MIT-CMU, BSD 3 clauses |
+| [lamejs](https://github.com/zhuker/lamejs), pour exporter en MP3 | LGPL (`app/vendor/LICENSE-lamejs`) |
+| [Mediabunny](https://github.com/Vanilagy/mediabunny), pour le montage vidéo | MPL 2.0 (`app/vendor/LICENSE-mediabunny`) |
+| Skills de développeur, adaptés de [mattpocock/skills](https://github.com/mattpocock/skills) | MIT, Copyright (c) 2026 Matt Pocock |
 | Modules Node dans `resources/app/node_modules` | MIT, BSD ou Apache 2.0, licence dans chaque dossier |
 
 Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8>. La version exacte d'espeak-ng utilisée est indiquée dans son dossier `cmake`.
@@ -42,6 +45,7 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Rappeurs, chanteurs, YouTubeurs et streameurs sans page Wikipédia : fiches et photos de [Deezer](https://www.deezer.com), présentations de [Wikitubia](https://youtube.fandom.com/fr) (CC BY-SA). La source s’affiche à l’écran.
 - Vérification des photos : [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0), [YuNet](https://github.com/opencv/opencv_zoo) (MIT), détection des mains MediaPipe (Apache 2.0), lancés avec [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT, inclus).
 - Images : FLUX.2 klein 4B (Black Forest Labs, Apache 2.0), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), Qwen3 (Apache 2.0).
+- Vidéos : FastWan 2.2 (Apache 2.0) et son encodeur UMT5 (Apache 2.0). Avec le son : [LTX-2.3](https://huggingface.co/Lightricks/LTX-2.3), de Lightricks, sous [licence communautaire LTX-2](https://huggingface.co/Lightricks/LTX-2.3/blob/main/LICENSE), et Gemma 3, de Google, sous [conditions d'utilisation Gemma](https://ai.google.dev/gemma/terms). Ces deux licences interdisent certains usages.
 - Modèle local : [Ollama](https://ollama.com) (MIT) et Qwen (Apache 2.0), installés séparément.
 - Voitures 3D : [Sketchfab](https://sketchfab.com) et l'archive [Objaverse 1.0](https://huggingface.co/datasets/allenai/objaverse) de l'institut Ai2 (ODC-By 1.0), avec le nom et la licence de chaque auteur à l'écran.
 - Paroles : [LRCLIB](https://lrclib.net).

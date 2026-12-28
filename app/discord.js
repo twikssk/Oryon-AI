@@ -25,7 +25,7 @@ async function call(method, url, body, o = {}) {
   }
 }
 let me = null; const about = async (t) => { const u = await call('GET', '/users/@me', null, { token: t }), a = await call('GET', '/applications/@me', null, { token: t }).catch(() => null); return { id: u.id, app: a?.id || u.id, name: u.username }; };
-const SITE = { appli: () => 'https://discord.com/developers/applications?new_application=true', applis: () => 'https://discord.com/developers/applications', discord: () => 'https://discord.com/channels/@me', inviter: () => `https://discord.com/oauth2/authorize?client_id=${me.app}&scope=bot&permissions=${NEED}` };
+const SITE = { appli: () => 'https://discord.com/developers/applications?new_application=true', applis: () => 'https://discord.com/developers/applications', discord: () => 'https://discord.com/channels/@me', inviter: () => `https://discord.com/oauth2/authorize?client_id=${me.app}&scope=bot%20applications.commands&permissions=${NEED}` };
 const BASE = /^(?:général|general|salons textuels|salons vocaux|text channels|voice channels)$/i, born = (id) => Number((BigInt(id) >> 22n) + 1420070400000n);
 const isNew = (g, ch) => ch.length <= 4 && ch.every((c) => BASE.test(c.name) && (!c.last_message_id || c.type === 0)) && Date.now() - born(g.id) < 3 * 864e5 && (g.approximate_member_count || 1) <= 4;
 async function servers() { const l = await call('GET', '/users/@me/guilds?with_counts=true&limit=100'); return l.map((g) => ({ id: g.id, name: g.name, members: g.approximate_member_count || 0, ok: has(BigInt(g.permissions), bit(3)) || has(BigInt(g.permissions), bit(4, 5, 28)) })); }

@@ -97,41 +97,87 @@ function Play-Apple($name, $by, $log) {
     } catch { }
     return $false
 }
+# Aller a un endroit du titre. Apple Music refuse la demande officielle : on deplace sa propre barre, par l'accessibilite, sans toucher a la souris ni a sa fenetre.
+$bar = @{ el = $null; ready = $false }
+function Find-Bar {
+    if (-not $bar.ready) { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $bar.ready = $true }
+    foreach ($p in @(Get-Process -Name 'AppleMusic' -ErrorAction SilentlyContinue)) {
+        $wins = @([Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id))))
+        if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $wins += [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle) }
+        foreach ($id in @('LCDScrubber', 'Scrubber')) {
+            $c = New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)), (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Slider)))
+            foreach ($w in $wins) { $e = $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $c); if ($e -and $e.Current.IsEnabled) { return $e } }
+        }
+    }
+}
+# La valeur de sa barre est la position en secondes entieres. [double] partout : sinon PowerShell choisit la version entiere de Min et Max, et arrondit a 0 ou 1.
+function Bar-Value([double]$sec, [double]$end, [double]$lo, [double]$hi) {
+    $span = $hi - $lo; if ($span -le 0) { return -1 }
+    $part = if ($end -gt 0 -and [Math]::Abs($span - $end) -gt 3) { $sec / $end * $span } else { $sec }
+    if ($span -gt 10) { $part = [Math]::Round($part) }
+    return $lo + [Math]::Min([double]$span, [Math]::Max([double]0, [double]$part))
+}
+$seekAt = @{ ms = 0; wake = 0 }
+# La demande part UNE seule fois : Apple Music met un moment a la suivre, et la renvoyer ferait rejouer le debut du passage.
+function Move-Bar([double]$sec, [double]$end) {
+    $o = $null; $to = -1; $lo = 0.0; $hi = 0.0
+    for ($i = 0; $i -lt 2 -and $to -lt 0; $i++) { # on cherche la barre ; si celle qu'on connaissait a disparu, on la recherche
+        try {
+            if (-not $bar.el) { $bar.el = Find-Bar }
+            if (-not $bar.el) { return $false }
+            if ($bar.el.Current.IsEnabled -and $bar.el.TryGetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern, [ref]$o) -and -not $o.Current.IsReadOnly) { $lo = [double]$o.Current.Minimum; $hi = [double]$o.Current.Maximum; $to = Bar-Value $sec $end $lo $hi; if ($to -ge $lo) { break } }
+        } catch { }
+        $to = -1; $bar.el = $null
+    }
+    if ($to -lt 0) { return $false }
+    $before = [double]$o.Current.Value; $near = [Math]::Max([double]3, ($hi - $lo) * 0.02); $seekAt.ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    try { $o.SetValue($to) } catch { $bar.el = $null; return $false }
+    if ([Math]::Abs($before - $to) -le $near) { return $true } # tout pres : rien a comparer
+    for ($i = 0; $i -lt 12; $i++) { try { if ([Math]::Abs([double]$o.Current.Value - $to) -le $near) { return $true } } catch { $bar.el = $null; return $true }; Start-Sleep -Milliseconds 150 }
+    return $true # la demande est partie sans erreur ; fenetre reduite, la valeur n'est pas toujours rafraichie. Les mesures suivantes diront ou il en est
+}
+function Seek-To($s, [double]$sec, [double]$end) {
+    $seekAt.ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $was = "$($s.GetPlaybackInfo().PlaybackStatus)"
+    if ("$($s.SourceAppUserModelId)" -match 'AppleMusic') { # il fait semblant d'accepter la demande officielle : seulement sa barre
+        if (-not (Move-Bar $sec $end)) { return $false }
+        if ($was -eq 'Playing') { $seekAt.wake = $seekAt.ms + 2500 } # il reste parfois en pause apres un saut : on regardera plus tard, une fois
+        return $true
+    }
+    return Wait-Op ($s.TryChangePlaybackPositionAsync([long]([double]$sec * 10000000))) ([bool])
+}
 function Text64($t) { $utf8.GetString([Convert]::FromBase64String($t)) }
-# Position dans le titre, pour les paroles : envoyee quand elle ne suit plus le cours normal (debut, pause, avance)
-$clock = @{ song = ''; pos = 0.0; at = [DateTime]::UtcNow; playing = $false }
+# Position dans le titre, pour les paroles : envoyee telle que l'appli la donne, avec sa date. Le calcul se fait dans tempo.js
+$clock = @{ key = '' }
 function Send-Time($s, $song, $playing) {
     try {
-        $t = $s.GetTimelineProperties(); $end = ($t.EndTime - $t.StartTime).TotalSeconds; $pos = ($t.Position - $t.StartTime).TotalSeconds; $utc = [DateTime]::UtcNow
+        $t = $s.GetTimelineProperties(); $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $end = ($t.EndTime - $t.StartTime).TotalSeconds; $pos = ($t.Position - $t.StartTime).TotalSeconds
         if ($end -le 0 -and $pos -le 0) { return }
-        if ($playing -and $t.LastUpdatedTime.Year -gt 2000) { $late = ($utc - $t.LastUpdatedTime.UtcDateTime).TotalSeconds; if ($late -gt 0 -and $late -lt 86400) { $pos += $late } }
-        if ($end -gt 0 -and $pos -gt $end) { $pos = $end }
-        $guess = $clock.pos; if ($clock.playing) { $guess += ($utc - $clock.at).TotalSeconds }
-        if ($clock.song -eq "$song|$end" -and $clock.playing -eq $playing -and [Math]::Abs($guess - $pos) -lt 0.6) { return }
-        $clock.song = "$song|$end"; $clock.pos = $pos; $clock.at = $utc; $clock.playing = $playing
-        Send @{ time = @{ pos = [Math]::Round($pos, 2); end = [Math]::Round($end, 2); playing = $playing } }
+        $upd = 0; if ($t.LastUpdatedTime.Year -gt 2000) { $upd = $t.LastUpdatedTime.ToUnixTimeMilliseconds() }
+        $key = "$song|$end|$pos|$upd|$playing"; if ($key -eq $clock.key) { return }
+        $clock.key = $key; Send @{ raw = @{ song = "$song"; app = "$($s.SourceAppUserModelId)"; pos = [Math]::Round($pos, 3); end = [Math]::Round($end, 2); upd = $upd; now = $now; playing = [bool]$playing } }
     } catch { }
 }
 $last = ''; $lastArt = ''; $tryArt = 0; $forArt = ''
 $next = $reader.ReadLineAsync()
 while ($true) {
     try {
-        if ($next.Wait(900)) {
+        if ($next.Wait(450)) {
             $line = $next.Result
             if ($null -eq $line) { break }
             $next = $reader.ReadLineAsync()
-            $s = Pick; $done = $false
+            $s = Pick; $done = $false; if ($line -notmatch '^seek') { $seekAt.wake = 0 }
             switch -Regex ($line.Trim()) {
                 '^volume (-?\d+)$' { $n = [int]$Matches[1]; $k = if ($n -gt 0) { [char]175 } else { [char]174 }; for ($i = 0; $i -lt [Math]::Min(50, [Math]::Abs($n)); $i++) { $keys.SendKeys($k) }; $done = $true }
                 '^mute$' { $keys.SendKeys([char]173); $done = $true }
                 '^play$' { if ($s) { $done = Wait-Op ($s.TryPlayAsync()) ([bool]) } }
                 '^pause$' { if ($s) { $done = Wait-Op ($s.TryPauseAsync()) ([bool]) } }
                 '^apple (\S+) (\S+) (\S+)$' { $done = Play-Apple (Text64 $Matches[1]) (Text64 $Matches[2]) (Text64 $Matches[3]) }
+                '^seek ([\d.]+) ([\d.]+)$' { if ($s) { $inv = [Globalization.CultureInfo]::InvariantCulture; $done = Seek-To $s ([double]::Parse($Matches[1], $inv)) ([double]::Parse($Matches[2], $inv)) } }
                 '^toggle$' { if ($s) { $done = Wait-Op ($s.TryTogglePlayPauseAsync()) ([bool]) } }
                 '^next$' { if ($s) { $done = Wait-Op ($s.TrySkipNextAsync()) ([bool]) } }
                 '^prev$' { if ($s) { $done = Wait-Op ($s.TrySkipPreviousAsync()) ([bool]) } }
             }
-            Send @{ done = [bool](@($done)[-1]); command = ($line.Trim() -split ' ')[0] }
+            Send @{ done = [bool](@($done)[-1]); at = $seekAt.ms; command = ($line.Trim() -split ' ')[0] }
             Start-Sleep -Milliseconds 250
         }
         $s = Pick
@@ -140,6 +186,7 @@ while ($true) {
         $state = "$($s.GetPlaybackInfo().PlaybackStatus)"
         $song = "$($p.Title)|$($p.Artist)|$($s.SourceAppUserModelId)"
         $playing = $state -eq 'Playing'
+        if ($seekAt.wake -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $seekAt.wake) { $seekAt.wake = 0; if ($state -eq 'Paused' -and $song -match 'AppleMusic') { [void](Wait-Op ($s.TryPlayAsync()) ([bool])) } }
         if ("$song|$state" -eq $last) { Send-Time $s $song $playing }
         if ($song -ne $forArt) { $forArt = $song; $tryArt = 0 }
         # la pochette arrive souvent apres le titre : on la redemande quelques fois
@@ -160,6 +207,6 @@ while ($true) {
             } catch { }
         }
         if (-not $same -or $now.art) { Send @{ now = $now } }
-        if (-not $same) { $clock.song = ''; Send-Time $s $song $playing }
+        if (-not $same) { Send-Time $s $song $playing }
     } catch { Start-Sleep -Milliseconds 700 }
 }

@@ -2,6 +2,9 @@
 const talk = (() => {
   const $ = (id) => document.getElementById(id);
   let on = false, listening = false, ctx, stream, mic, node, out, meter, lang = 'fr', other = '', timer;
+  // L'endroit où l'on parle : Discuter, ou Coder (code.js) qui donne sa propre ligne de message et répond à sa façon
+  let room = null; const H = () => room?.el || $('hint');
+  function place(r) { if (r === room) return; if (on) stop(); H().textContent = ''; room = r; if (asleep) hint(HINT); }
   let queue = [], playing = null, seq = 0, waiting = new Map(), epoch = 0;
   const wakes = new Set(); // réveille une lecture en attente de texte quand on la coupe
 
@@ -27,7 +30,8 @@ const talk = (() => {
   async function barge(m) { // une phrase est arrivée pendant qu'il réfléchissait ou parlait
     clearTimeout(nap); if (!m.text && m.called) return interrupt(); // « OK Oryon » pendant qu'il parle
     if (!m.text) return release();
-    if (isEcho(m.text)) { echoes++; return release(); }
+    if (isEcho(m.text) && !room?.order(m.text)) { echoes++; return release(); }
+    if (room && busy && !HUSH.test(m.text.replace(/[.!?…,¡]+/g, ' ').replace(/\s+/g, ' ').trim())) { release(); return hint('Je finis d’abord ce code. Dis « arrête » pour couper.'); } // un mot en l'air ne doit pas arrêter le code en cours d'écriture
     echoes = 0; const cut = playing ? spoken.at(-1) : '';
     await interrupt();
     const said = m.text.replace(/[.!?…,¡]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(\S+)( \1)+$/i, '$1'); // « Stop stop stop » = « Stop »
@@ -36,10 +40,10 @@ const talk = (() => {
 
   let watch = null; // essai de voix en cours dans les réglages
   // Sous-titres, si l'option est activée : ce que tu dis en couleur, ce qu'il dit en blanc.
-  const title = (t, mine) => { if (settings.titles && on && !tale) { hint(t); $('hint').className = t ? (mine ? 'mine' : 'said') : ''; } };
+  const title = (t, mine) => { if (settings.titles && on && !tale) { hint(t); H().className = t ? (mine ? 'mine' : 'said') : ''; } };
   // Une description (« c'est quoi la Joconde ? ») reste écrite sous l'objet tant qu'elle est lue, et un peu après : les petits messages attendent
-  let tale = '', later = '', taleEnd = 0; const hint = (t) => { if (tale) { later = t; return watch?.(t); } $('hint').textContent = t; $('hint').className = ''; watch?.(t); };
-  function telling(t, after = 0) { clearTimeout(taleEnd); if (after) { taleEnd = setTimeout(telling, after, ''); return; } const was = tale; tale = t || ''; if (tale) { later = ''; $('hint').textContent = tale; $('hint').className = 'tale'; } else if (was) { $('hint').className = ''; if ($('hint').textContent === was) $('hint').textContent = on ? later : ''; } }
+  let tale = '', later = '', taleEnd = 0; const hint = (t) => { if (tale) { later = t; return watch?.(t); } H().textContent = t; H().className = ''; watch?.(t); };
+  function telling(t, after = 0) { clearTimeout(taleEnd); if (after) { taleEnd = setTimeout(telling, after, ''); return; } const was = tale; tale = t || ''; if (tale) { later = ''; H().textContent = tale; H().className = 'tale'; } else if (was) { H().className = ''; if (H().textContent === was) H().textContent = on ? later : ''; } }
   function speaker() {
     if (out) return;
     out = new AudioContext(); meter = out.createAnalyser(); meter.connect(out.destination);
@@ -71,21 +75,21 @@ const talk = (() => {
   // « mmh-mmh » : il a entendu son nom
   function mhm() { speaker(); if (out.state === 'suspended') out.resume(); const x = hum(out.sampleRate), b = out.createBuffer(1, x.length, out.sampleRate), s = out.createBufferSource(), g = out.createGain(); b.copyToChannel(x, 0); s.buffer = b; g.gain.value = 0.32; s.connect(g).connect(out.destination); s.start(); }
   function standby() { // au démarrage et quand le réglage change
-    if (!settings.wake) { asleep = false; api.voice({ type: 'sleep', on: false }); if (!on) { closeMic(); if ($('hint').textContent === HINT) hint(''); } return; }
+    if (!settings.wake) { asleep = false; api.voice({ type: 'sleep', on: false }); if (!on) { closeMic(); if (H().textContent === HINT) hint(''); } return; }
     if (on || asleep) return;
     api.voice({ type: 'load', fr: settings.voiceFr }); if (!earOk) api.voice({ type: 'ear' });
     if (earOk) opened();
   }
   function doze() {
     if (on || !settings.wake || !earOk || !ctx) return false;
-    asleep = true; listening = false; api.voice({ type: 'sleep', on: true }); if (!$('hint').textContent) hint(HINT); return true;
+    asleep = true; listening = false; api.voice({ type: 'sleep', on: true }); if (!H().textContent) hint(HINT); return true;
   }
   function again() { if (settings.wake && !on && retry++ < 5) setTimeout(standby, 5000 * retry); } // micro débranché ou moteur tombé
   async function wake(m) {
     asleep = false; retry = 0; woken = { home: !current }; api.warm(settings.model);
-    if (busy) { hush(); api.stop(busy.id); while (busy) await new Promise((r) => setTimeout(r, 20)); }
+    if (busy && !room) { hush(); api.stop(busy.id); while (busy) await new Promise((r) => setTimeout(r, 20)); }
     // Rappelé peu après : on reprend la même discussion.
-    if (!current && last && Date.now() - last.at < 10 * 60e3 && chats.includes(last.chat)) { current = last.chat; drawAll(); }
+    if (!room && !current && last && Date.now() - last.at < 10 * 60e3 && chats.includes(last.chat)) { current = last.chat; drawAll(); }
     enter(); mhm();
     listen(); if (m.text) converse(m);
   }
@@ -99,7 +103,7 @@ const talk = (() => {
     api.voice({ type: 'load', fr: settings.voiceFr }); api.warm(settings.model);
   }
   function enter() {
-    on = true; echoes = 0; $('stage').classList.add('voice'); document.body.classList.add('voice'); stageLight(); $('talk').ariaLabel = $('talk').title = 'Arrêter'; $('talk').className = 'rec';
+    on = true; echoes = 0; if (room) return room.state(true); $('stage').classList.add('voice'); document.body.classList.add('voice'); stageLight(); $('talk').ariaLabel = $('talk').title = 'Arrêter'; $('talk').className = 'rec';
   }
   async function opened() { // moteur vocal prêt
     if (ctx) { if (on && !listening && !busy && !playing) listen(); else if (!on) doze(); return; }
@@ -138,7 +142,7 @@ const talk = (() => {
   }
   const mics2 = async () => { const v = $('sMic').value; await mics(); $('sMic').value = v; }; // les noms n'apparaissent qu'une fois le micro autorisé
   function remic() { if (on) stop(); closeMic(); }
-  function stop(text = '') { telling(''); if (on && busy) api.stop(busy.id); on = false; $('stage').classList.remove('voice'); document.body.classList.remove('voice'); stageLight(); title(''); hush(); clearTimeout(nap); $('hint').textContent = ''; if (!doze()) closeMic();
+  function stop(text = '') { telling(''); if (on && busy && !room) api.stop(busy.id); on = false; if (room) { room.state(false); woken = null; } $('stage').classList.remove('voice'); document.body.classList.remove('voice'); stageLight(); title(''); hush(); clearTimeout(nap); H().textContent = ''; if (!doze()) closeMic();
     if (woken) { last = { chat: current, at: Date.now() }; if (woken.home) { current = null; drawAll(); } woken = null; }
     $('talk').ariaLabel = $('talk').title = 'Parler'; $('talk').className = ''; orb.set({ mode: 'idle' }); hint(text || (asleep ? HINT : '')); }
 
@@ -178,7 +182,7 @@ const talk = (() => {
         const a = await clips[i][1];
         if (me !== epoch) break;
         if (!held) { orb.set({ mode: 'speak' }); title(clips[i][0]); } spoken = [...spoken.slice(-1), clips[i][0]];
-        if (a.samples) { watch?.(a.why ? `Cette voix n’a pas pu se charger (${a.why}). Tu entends la voix commune.` : 'Lecture…', a.why ? 'bad' : ''); const lit = mots.play($('hint'), clips[i][0], a, () => out.currentTime); await play(a, me); lit?.(); }
+        if (a.samples) { watch?.(a.why ? `Cette voix n’a pas pu se charger (${a.why}). Tu entends la voix commune.` : 'Lecture…', a.why ? 'bad' : ''); const lit = mots.play(H(), clips[i][0], a, () => out.currentTime); await play(a, me); lit?.(); }
         else if (a.error) { hint(`Voix indisponible : ${a.error}`.slice(0, 110)); break; }
         else if (!(await system(clips[i][0], a.lang))) { hint('Pas de voix pour cette langue, la réponse reste écrite.'); break; }
       }
@@ -214,8 +218,9 @@ const talk = (() => {
     if (m.text && m.text.trim().length > 3) telling('');
     if (!m.text || /^(?:[hm]+|hu+m+|mh+m*|mm+-?h*m+)(?:[ .,!?…-]+(?:[hm]+|hu+m+|mh+m*))*[ .!?…]*$/i.test(m.text.trim())) return listen(); // rien, ou son propre « mmh-mmh » repris par le micro
     if (settings.wake && BYE.test(m.text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim())) return sleepAgain();
-    if (talkedAt < endedAt + 300 && isEcho(m.text)) return listen(); // fin de sa propre phrase
+    if (talkedAt < endedAt + 300 && isEcho(m.text) && !room?.order(m.text)) return listen(); // fin de sa propre phrase
     listening = false; spoken = []; if (m.lang) lang = m.lang; const aloud = async (t) => { const r = reader(settings.voice, undefined, 'fr'); r.push(t); if (await r.end() && on) listen(); };
+    if (room) { const where = room; hint('Je réfléchis…'); let a = ''; try { a = await where.turn(m.text); } catch (e) { console.error('voix, code', e); a = 'Je n’ai pas réussi. Réessaie.'; } if (!on || room !== where) return; if (!a) return listen(); const r = reader(); r.push(a); if (await r.end() && on && room === where) listen(); return; }
     if (!busy) { const g = await ouie.hear(m.text, { spoken: true, again: relisten, wait: () => hint('Je cherche ce que tu veux dire…') }).catch((e) => { console.error(e); return { text: m.text }; }); if (!on) return; if (g.say) { hint(g.say); return aloud(g.say); } if (g.guess) { m = { ...m, text: g.text }; hint(`J’ai compris : ${g.guess}`); } }
     if (scene.order(m.text)?.alone) {
       const ord = scene.order(m.text), tales = ord?.any?.about || ord?.ask, { say, spoken: told, none } = await scene.run(m.text); if (!on) return; if (!none) { if (tales) current = null; // la suite de la conversation parle de ce qui vient d'apparaître
@@ -285,5 +290,5 @@ const talk = (() => {
   }
   const pause = () => { hush(); clearTimeout(nap); listening = false; };
   setTimeout(standby, 6000); // après l'affichage et le démarrage du modèle
-  return { get tale() { return tale; }, teach, listen0: () => listen(), mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
+  return { place, toggle: () => (on ? stop() : start()), stop: () => { if (on) stop(); }, get tale() { return tale; }, teach, listen0: () => listen(), mics, remic, get speaking() { return !!playing || !!(on && busy); }, standby, speakIn, preview, read, reader, pause, listen, get on() { return on; } };
 })();

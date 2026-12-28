@@ -1,4 +1,4 @@
-// « Bonjour Thomas » en haut de l'accueil. Un clic sur le prénom le change ; il reste sur ce PC, dans les réglages.
+// « Bonjour » et le prénom en haut de l'accueil. Un clic sur le prénom le change ; il reste sur ce PC, dans les réglages.
 globalThis.bonjour = (() => {
   const box = el('div'), word = el('span'), who = el('button'), field = el('input'); let open = false; const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 30);
   box.id = 'bonjour'; who.type = 'button'; field.maxLength = 30; field.placeholder = 'Ton prénom'; field.spellcheck = false; field.autocomplete = 'off'; field.setAttribute('aria-label', 'Ton prénom'); box.append(word, who); document.body.append(box);

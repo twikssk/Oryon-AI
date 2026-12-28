@@ -14,12 +14,16 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Apparaître par-dessus tout** : Alt + O, une mini-sphère arrive dans un coin, répond et s'en va, même sur un jeu en fenêtré.
 - **T'aider dans toutes tes applis** : sélectionne un texte, Ctrl + Maj + O, et il le corrige, le traduit, le résume ou y répond.
 - **Se servir de ton navigateur** : « lance une vidéo de Squeezie », « clique sur le premier lien », « mets un like », « descends dans la page ». Il te demande avant de cliquer sur un bouton qui engage (acheter, envoyer, supprimer).
-- **Laisser ta carte graphique à tes jeux** : quand un jeu tourne, il passe sur le processeur tout seul.
+- **S'adapter à ton PC** : il te dit quels modèles tiennent dans ta carte graphique, et quand un jeu tourne, il passe sur le processeur tout seul.
 - **Lancer tes jeux** Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League ».
 - **Retrouver tes fichiers**, seulement dans les dossiers que tu choisis.
 - **Coder avec toi** : il crée le fichier et l'écrit en direct sous tes yeux, il code à partir d'une image, il prépare des projets prêts à lancer (un bot Discord, par exemple), et tes sessions se gardent toutes seules. Un bouton « Tester » lance le code Python ou JavaScript à l'abri.
 - **Faire apparaître presque tout** : « c'est quoi la Joconde ? », et il te la montre en t'en parlant.
-- **Dessiner des plans en 3D** : maison, meubles, murs, à modifier à la souris.
+- **Dessiner des plans en 3D** : maison, meubles, murs, à modifier à la souris, à partir d'une phrase ou d'une photo, puis à visiter.
+- **Faire des prods** : choisis un style ou décris ce que tu veux, il compose. Change tout à la main, enregistre ta voix avec autotune, exporte en WAV ou MP3.
+- **Monter tes vidéos** : couper, texte, musique, sous-titres automatiques, motion design, export MP4.
+- **Créer des vidéos** sur ton PC, jusqu'à 20 secondes avec le son, si ta machine est assez puissante.
+- **Suivre tes habitudes avec des skills** : tape `/` pour choisir une façon de travailler, crée les tiens ou importe-les.
 - **Explorer la Terre et l'espace en 3D** : « montre-moi Tokyo », puis zoome jusqu'aux rues.
 - **Personnaliser des voitures 3D à la voix** : couleur, jantes, portes, néons.
 - **Suivre les marchés** : « montre-moi l'or en 5 minutes », avec tes TP et SL tracés dessus et une alerte quand le prix y touche. Il ne passe aucun ordre, et ce n'est pas un conseil financier.
@@ -41,8 +45,9 @@ Il faut Windows 10 ou 11 en 64 bits, et environ 15 Go de place pour tout install
 - Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
 - Avec « OK Oryon » activé, le micro reste ouvert, mais l'écoute se fait sur ton PC et ce qui n'est pas pour lui est oublié aussitôt. Tu peux le couper dans Réglages > Voix.
 - Oryon ne lit la page ouverte dans ton navigateur que quand tu lui demandes d'agir dessus ou de t'en parler. Avec un modèle en ligne, il te demande ton accord avant de lui envoyer son contenu.
+- Dans Prod, « Depuis un lien » écoute le son de ton PC pendant quelques dizaines de secondes, seulement après ton clic. La vidéo n'est pas téléchargée.
 - Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
-- Les autres fonctions en ligne (musique, paroles, cartes, voitures 3D, graphiques et cours de bourse, recherche d'images et de personnes, bot Discord, applis connectées) contactent leur service quand tu t'en sers.
+- Les autres fonctions en ligne (musique, paroles, recherche d'artistes, import de skills, cartes, voitures 3D, graphiques et cours de bourse, recherche d'images et de personnes, bot Discord, applis connectées) contactent leur service quand tu t'en sers.
 - Si tu actives les réponses du bot Discord, les questions où on le mentionne arrivent sur ton PC et passent par ton modèle. Les autres messages ne sont pas lus.
 - L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
 

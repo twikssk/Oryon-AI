@@ -19,7 +19,7 @@ const creer = (() => {
   const swap = (text, old, now) => { const i = text.indexOf(old); return i < 0 ? text : text.slice(0, i) + (now.endsWith('\n') || !old.endsWith('\n') ? now : now + '\n') + text.slice(i + old.length); };
   // Sous la réponse : ce que la vérification a donné
   function verdict(m) {
-    const c = m.check; if (!c || c.state === 'non') return []; const n = c.errors?.length || 0, plus = c.tried ? ' Je l’ai aussi lancé pour l’essayer.' : ' Je l’ai relu, mais je ne peux pas le lancer ici.';
+    const c = m.check; if (!c || c.state === 'non') return []; const n = c.errors?.length || 0, plus = c.tried ? (c.game ? ' J’y ai joué moi-même plus d’une minute, en accéléré.' : ' Je l’ai aussi lancé pour l’essayer.') : ' Je l’ai relu, mais je ne peux pas le lancer ici.';
     const good = !c.fixes ? 'Vérifié : aucune erreur trouvée.' : c.first > 1 ? `J’ai trouvé ${c.first} erreurs et je les ai corrigées.` : 'J’ai trouvé une erreur et je l’ai corrigée.', box = el('div', `trial ${c.state === 'ok' ? 'ok' : 'ko'}`, c.state === 'ok' ? good + plus + (c.learned ? ' Je l’ai notée pour ne plus la refaire.' : '') : `Il reste ${n > 1 ? `${n} erreurs` : 'une erreur'} que je n’arrive pas à corriger.${c.keep ? ' J’ai donc gardé ton ancien fichier, sans y toucher.' : ''} Demande-moi de réessayer, ou choisis un modèle plus fort.`);
     if (c.state !== 'ok' && n) { const l = el('ul', 'left'); for (const e of c.errors) l.append(el('li', '', `${e.file}${e.line ? `, ligne ${e.line}` : ''} : ${e.msg}`)); box.append(l); } return [box];
   }

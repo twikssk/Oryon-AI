@@ -258,9 +258,25 @@ const scene = (() => {
   const DRAW = new RegExp(`^(?:(?:ok|bon|allez|oryon|orion|stp|s.il te pla[iî]t|tu peux|peux[- ]tu|est[- ]ce que tu peux|je veux que tu|can you|please)[ ,]+)*(?:(?:me |m.)?(?:dessine[rsz]?|peins|peindre|draw)(?:[- ](?:moi|nous|me))? (?:${PICTURE}[ ,:]+(?:de |d.|du |des |of )?)?|(?:me )?(?:g[ée]n[èée]re[rsz]?|cr[ée]{1,2}[rsz]?|fai[ts]|faire|fabrique[rsz]?|imagine[rsz]?|generate|create|make)(?:[- ](?:moi|nous|me))? (?:une?|des|an?|the)? ?(?:nouvelle |belle |petite )?(?:${PICTURE})(?: (?:de |d.|du |des |avec |of |with )|[ ,:]+(?:de |d.)?))(.{2,})$`, 'i');
   // « fais-moi un plan 3D d'une maison de 100 m² » : dans Images, onglet Plan 3D
   function planOf(text) {
-    const n = flat(text); if (/\b(?:code|script|programme|python|html|comment|pourquoi)\b/.test(n)) return null; if (!/\b(?:plans?|maquettes?) (?:en )?3 ?d\b|\bmodeles? 3 ?d (?:de|d)\b|\bplans? (?:de|d|pour|du) (?:un |une |ma |mon |la |l )?(?:\w+ )?(?:maison|villa|appart\w*|studio|chalet|loft|duplex)\b/.test(n)) return null; const m = n.match(/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux|je voudrais|j aimerais|il me faut) )*(?:(?:me |m )?(?:fais|fait|faire|cree|creer|dessine[rsz]?|genere[rsz]?|montre[rsz]?|prepare[rsz]?|construis|construire|modelise[rsz]?|ouvre[rsz]?|imagine[rsz]?)(?: (?:moi|nous))? )?(?:(?:un|une|le|la|les|des) )?(?:nouveau |nouvelle )?(?:plans?|maquettes?|modeles?)\b/); if (!m) return null; return { body: '', image: '', plan: /^(?:.*\b)?(?:plans?|maquettes?|modeles?)(?: en)?(?: 3 ?d)?$/.test(n) ? '' : text.trim(), alone: true };
+    const n = flat(text); if (/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux|je voudrais) )*(?:prends?|prendre|fais|faire) (?:une |la |en )?photo (?:pour (?:le |un |faire )?(?:un )?(?:plan )?|en |et (?:mets|met|fais) (?:la |le |en )*)(?:en )?(?:3 ?d|plan 3 ?d)(?: stp)?$/.test(n)) return { body: '', image: '', plan: '', snap: true, alone: true }; if (/\b(?:code|script|programme|python|html|comment|pourquoi)\b/.test(n)) return null; if (!/\b(?:plans?|maquettes?) (?:en )?3 ?d\b|\bmodeles? 3 ?d (?:de|d)\b|\bplans? (?:de|d|pour|du) (?:un |une |ma |mon |la |l )?(?:\w+ )?(?:maison|villa|appart\w*|studio|chalet|loft|duplex)\b/.test(n)) return null; const m = n.match(/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux|je voudrais|j aimerais|il me faut) )*(?:(?:me |m )?(?:fais|fait|faire|cree|creer|dessine[rsz]?|genere[rsz]?|montre[rsz]?|prepare[rsz]?|construis|construire|modelise[rsz]?|ouvre[rsz]?|imagine[rsz]?)(?: (?:moi|nous))? )?(?:(?:un|une|le|la|les|des) )?(?:nouveau |nouvelle )?(?:plans?|maquettes?|modeles?)\b/); if (!m) return null; return { body: '', image: '', plan: /^(?:.*\b)?(?:plans?|maquettes?|modeles?)(?: en)?(?: 3 ?d)?$/.test(n) ? '' : text.trim(), alone: true };
+  }
+  // « fais une vidéo d'un renard dans la neige », « anime cette image »
+  const FILM = /^(?:(?:ok|bon|allez|maintenant|oryon|orion|stp|tu peux|peux[- ]tu|je veux que tu|et)[ ,]+)*(?:(?:me |m')?(?:fai[st]|faire|cr[ée]e[rsz]?|g[ée]n[èeé]re[rsz]?|fabrique[rsz]?|r[ée]alise[rsz]?)(?:[- ](?:moi|nous))?|make|create|generate)(?: me)? (?:une?|la|a)(?: (?:petite?|courte?|longue?|long|grande?|belle|nouvelle|short|plus))* (?:vid[ée]os?|clip|film|animation|video)(?: (?:ia|par ia|ai))?(?:$|[ ,:]+(?:(?:de |d'|du |des |avec |o[uù] |sur |qui montre |of |with )(.+)|(.+)))/i, ANIM = /^(?:(?:ok|oryon|stp|maintenant)[ ,]+)*(?:anime[rsz]?(?:[- ]la|[- ]le)?|(?:fai[st]|transforme[rsz]?|met[st]?) (?:bouger|en vid[ée]o)|transforme[rsz]? (?:cette |l')image en vid[ée]o)(?: (?:cette |cet |l'|la |mon )?(?:image|photo|dessin))?(?: en vid[ée]o)?(?:$|[ ,:]+(.+))/i;
+  // « de 10 secondes », « avec du son », « sans le son » : des réglages, pas la scène
+  const COUNT = { cinq: 5, dix: 10, quinze: 15, vingt: 20, trente: 30 }, LASTS = /[ ,]+(?:(?:qui dure|d'une dur[ée]e|pendant|sur|en|de) )*(?:d'(?=une? min))?(?:environ )?(\d{1,3}|une?|deux|trois|cinq|dix|quinze|vingt|trente) ?(secondes?|sec|s|minutes?|min)(?![\p{L}\d])/iu, LOUD = /[ ,]+(?:et )?(?:avec (?:du|de l'|un|le) (?:son|audio)(?! (?:de |du |des |d'(?!une? )))|(?:et )?(?:du|le) son (?:aussi|avec)|sonore|sonoris[ée]e)(?![\p{L}])/iu, MUTE = /[ ,]+(?:et )?(?:sans (?:le |de |aucun )?(?:son|audio|bruit)|muette?)(?![\p{L}])/iu;
+  function filmOf(raw) {
+    const o = {}; let text = raw.replace(/[’`]/g, "'"); if (!/vid[ée]o|clip|film|anim|bouger/i.test(text)) return null; const d = text.match(LASTS); if (d) { const n = +d[1] || COUNT[d[1].toLowerCase()] || { une: 1, un: 1, deux: 2, trois: 3 }[d[1].toLowerCase()]; o.long = /^m/i.test(d[2]) ? n * 60 : n; text = text.replace(LASTS, ''); } else if (/\b(?:longue?|long)\b/i.test(text.slice(0, 45)) && /longue? (?:vid|clip|film|anim)|(?:vid[ée]o|clip|film|animation) (?:plus |tr[eè]s |bien )?longue?/i.test(text)) { o.long = 20; text = text.replace(/((?:vid[ée]o|clip|film|animation)) (?:plus |tr[eè]s |bien )?longue?/i, '$1'); }
+    if (MUTE.test(text)) { o.sound = false; text = text.replace(MUTE, ''); } else if (LOUD.test(text)) { o.sound = true; text = text.replace(LOUD, ''); } else if (/\bavec (?:le |les |des )?(?:sons?|bruits?|voix|musique)\b|\bqui (?:dit|parle|chante)\b/i.test(text)) o.sound = true;
+    const r = filmText(text); return r && Object.keys(o).length ? { ...r, how: o } : r;
+  }
+  function filmText(text) {
+    const t = text.trim().replace(/[’`]/g, "'").replace(/\s+/g, ' ').replace(/[ ,]*(?:s'il te pla[iî]t|stp|please)?[ .!?]*$/i, ''); let m = t.match(FILM); if (m && !/\b(?:youtube|tik ?tok|insta\w*|montage|script|code|page|site|appel|visio|tuto\w*)\b/i.test(t)) return { body: '', film: (m[1] || m[2] || '').trim(), alone: true };
+    m = t.match(ANIM); return m && globalThis.painter?.shown && views.at === 'image' ? { body: '', film: (m[1] || '').trim(), still: true, alone: true } : null;
   }
   function imageOf(text) {
+    if (/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|je veux|je voudrais) )*(?:ouvre|ouvrir|lance|va (?:dans|sur|au)|aller (?:dans|au)|fais(?: moi)?|faire|affiche)(?: (?:le|la|l|un|du|mon|au|espace|onglet|mode))* montages?(?: video)?(?: (?:stp|maintenant))?$/.test(flat(text))) return { body: '', image: '', cut: true, alone: true };
+    { const n = flat(text).replace(/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux(?: que tu)?|je voudrais|j aimerais) )+/, ''); if (/^(?:ouvre|ouvrir|lance|va (?:dans|sur|au)|affiche)(?: (?:le|la|l|un|mon|au|espace|onglet|mode))* (?:prods?|studio(?: de musique)?|beatmaker)(?: (?:stp|maintenant))?$/.test(n)) return { body: '', image: '', beat: '', alone: true }; if (globalThis.prod?.lien(text) && /\b(?:prods?|instrus?|instrumentales?|beats?)\b/.test(n) && !/\b(?:code|script|site|discord|telecharge\w*|paroles?)\b/.test(n)) return { body: '', image: '', beat: text.trim(), alone: true }; if (/^(?:(?:fais|cree|genere|compose|donne)(?: moi)? )?(?:une? )?(?:nouvelle )?(?:production|prod|instru\w*|beat)\b/.test(n) && !/\b(?:bot|discord|code|script|site|logo|image|video)\b/.test(n) && globalThis.artistes?.brief(text)) return { body: '', image: '', beat: text.trim(), alone: true }; if (/\btype ?beat\b|\bprods?\b|\binstrus?\b/.test(n) && !/\b(?:bot|discord|code|script|site|paroles?|logo|image|video)\b/.test(n) && globalThis.artistes?.read(text)?.ask === 'prod') return { body: '', image: '', beat: text.trim(), alone: true }; if (/^(?:fais|fait|faire|cree|creer|compose|composer|genere|generer)(?: (?:moi|nous))?(?: (?:une?|des|la))?(?: (?:nouvelle|petite|belle|grosse))* (?:prods?|instrus?|instrumentales?|beats?|type beat)\b/.test(n) && !/\b(?:bot|discord|code|script|site|paroles?|logo|image|video)\b/.test(n)) return { body: '', image: '', beat: text.trim(), alone: true }; }
+    const mv = filmOf(text); if (mv) return mv;
     const pl = planOf(text); if (pl) return pl;
     const t = text.trim().replace(/[’`]/g, "'").replace(/\s+/g, ' '), m = t.match(DRAW), n = flat(text);
     if (m && !/\b(?:tableau|sch[ée]ma|diagramme|graphique|plan|code|script|fonction)\b/i.test(m[1].slice(0, 25)) && !/^(?:(?:mieux|bien|pas|plus|comment|quoi|ça)\b|\W)/i.test(m[1])) { const kind = t.slice(0, t.length - m[1].length).match(new RegExp(`(${PICTURE})[ ,:]+(?:de |d.|du |des |avec |of |with )?$`, 'i')), lead = kind && !/^(?:image|picture)/i.test(kind[1]) ? kind[0].replace(/[ ,:]+$/, ' ') : ''; return { body: '', image: (lead + m[1]).replace(/[ ,]*(?:s'il te pla[iî]t|stp|please)?[ .!?]*$/i, '').trim(), alone: true }; }
@@ -296,10 +312,10 @@ const scene = (() => {
     const force = /^(?:compl[eè]tement|vraiment|de force)\s+/i.exec(m[2])?.[0] || '', l = s.bits.map((b, i) => (i ? (STARTS.test(flat(b)) ? b : `${m[1]} ${force}${b}`) : b)); return l.length < 9 && l.every((x) => { const o = fit(x); return o && !o.any && !(o.pc?.seek) || (o?.pc?.seek && globalThis.appName?.known(o.pc.seek)); }) ? l : null;
   }
   function order(text) {
-    text = once(text); const o = one(text); if (o?.cry || o?.guild || o?.image != null || o?.plan != null || o?.pc?.act === 'learn' || o?.trade) return o;
+    text = once(text); const o = one(text); if (o?.touch || o?.cry || o?.guild || o?.image != null || o?.film != null || o?.plan != null || o?.pc?.act === 'learn' || o?.trade) return o;
     const m = several(text); if (m && (m.alone || !o)) return m; if (o?.alone) return o; const l = lists(text); return l ? { body: '', multi: l, alone: true } : o || m;
   }
-  const SEEN = (o) => !!o && !o.pc && !o.music && !o.orbs && !o.guild && !o.cry && !o.chart && o.chat == null; // ce qui prend toute la scène : l'un après l'autre
+  const SEEN = (o) => !!o && !o.pc && !o.music && !o.orbs && !o.guild && !o.reglage && !o.touch && !o.cry && !o.chart && o.chat == null; // ce qui prend toute la scène : l'un après l'autre
   async function both(l) {
     const out = []; let shown = 0; for (const t of l) { const o = one(t); if (SEEN(o) && shown) await new Promise((r) => setTimeout(r, Math.max(0, 6500 - (Date.now() - shown)))); let r; try { r = await run(t); } catch (e) { console.error(e); } if (SEEN(o)) shown = Date.now(); const say = r?.none ? `Je n’ai rien trouvé pour « ${t} ».` : r?.say || (r ? '' : `Je n’ai pas réussi : « ${t} ».`); if (say) { out.push(say); if (typeof document !== 'undefined' && l.length > 1) { const h = document.getElementById('hint'); if (h) h.textContent = out.join(' '); } } }
     return out.length > 2 && out.every((x) => x === out[0]) ? out[0] : [...new Set(out)].join(' ') || 'C’est fait.';
@@ -315,12 +331,15 @@ const scene = (() => {
     if (orb.place && /^(?:(?:et|ok|dans) )*la ville$/.test(n)) return into('entre dans la ville');
     // « lance la démo », « montre-moi une démonstration de tout ce que tu sais faire »
     if ((m = n.match(/^(?:(?:ok|bon|allez|vas y|oryon|orion|stp|tu peux|peux tu|est ce que tu peux) )*(?:(?:relance|lance|demarre|commence|joue|affiche|montre|fai[st]?|faire|start|play|show|arrete|stop|stoppe|coupe|quitte)[rsz]? )?(?:(?:moi|nous|me|toi|en|la|le|une|ta|the|a) )*(?:demo|demonstration|visite guidee)(?: (?:complete|generale|de tout|de l ia|de l appli|de l application|de toute l ia|de toi|d oryon|de tout ce que tu (?:sais|peux) faire|de ce que tu (?:sais|peux) faire|stp|s il te plait|maintenant|please))*$/))) return { body: '', demo: !/\b(?:arrete|stop|stoppe|coupe|quitte)[rsz]?\b/.test(n), alone: true };
+    const tune1 = globalThis.reglages?.order(text); if (tune1) return { body: '', reglage: tune1, alone: true };
+    const touch = globalThis.retouche?.order(text); if (touch) return { body: '', touch, alone: true };
     const cry = globalThis.crieur?.order(text); if (cry) return { body: '', cry, alone: true };
     const guild = globalThis.serveur?.order(text); if (guild) return { body: '', guild, alone: true };
     const orbs = globalThis.spheres?.order(n); if (orbs) return { body: '', orbs, alone: true };
     const deal = globalThis.trade?.order(text); if (deal) return { body: '', trade: deal, chart: true, alone: true };
     const chart = globalThis.bourse?.order(n); if (chart) return { body: '', chart, alone: true };
     const now = globalThis.pc?.order(text, true); if (now) return now;
+    const skill = globalThis.skills?.order(text); if (skill) return { body: '', skill, alone: true };
     const plug = globalThis.plugins?.order(text); if (plug) return { body: '', ...plug };
     const dress = ride && !/\bne (?:me )?(?:fai|montre|affiche|passe|va)/.test(n) && globalThis.atelierOrder?.(n, HUE); if (dress) return { car: dress, alone: true };
     const pic = imageOf(text); if (pic) return pic;
@@ -353,17 +372,23 @@ const scene = (() => {
     count++;
     if (o.multi) return both(o.multi);
     if (o.demo != null) { if (!o.demo) demo.stop(); else setTimeout(demo.start, 60); return ''; }
+    if (o.reglage) return globalThis.reglages.run(o.reglage);
+    if (o.touch) return globalThis.retouche.run(o.touch);
     if (o.cry) return globalThis.crieur.run(o.cry);
     if (o.guild) return globalThis.serveur.run(o.guild);
     if (o.orbs) return globalThis.spheres.run(o.orbs);
     if (o.trade) return globalThis.trade.run(o.trade);
     if (o.chart) return globalThis.bourse.run(o.chart);
     if (o.pc) return globalThis.pc.run(o.pc);
+    if (o.skill) return globalThis.skills.run(o.skill);
     if (o.plugin) return plugTalk(o.text || '', o, true);
     if (o.code) { views.go('code'); return ''; }
     if (o.chat === false) { $('new').click(); return ''; }
     if (o.music) return tune.run(o.music); if ($('big').open) $('big').close(); globalThis.bourse?.close(); // on demande à voir autre chose
-    if (o.plan != null) { painter.setMode('plan'); views.go('image').then(() => o.plan && planner.ask(o.plan, true)); return ''; }
+    if (o.film != null) { if (o.still) films.animate(painter.shown); painter.setMode('video'); views.go('image').then(() => { $('pText').value = o.film; painter.refresh(); if (o.film || o.still) films.create(o.film, o.how || {}); }); return ''; }
+    if (o.plan != null) { painter.setMode('plan'); views.go('image').then(() => (o.snap ? capture.open() : o.plan && planner.ask(o.plan, true))); return ''; }
+    if (o.beat != null) { painter.setMode('prod'); views.go('image').then(() => o.beat && studio.ask(o.beat)); return ''; }
+    if (o.cut) { painter.setMode('montage'); views.go('image'); return ''; }
     if (o.image != null) { painter.setMode('image'); views.go('image').then(() => o.image && painter.create(o.image)); return ''; }
     if (o.sights) return visitAll(o.sights);
     if (o.seek) return seek(o.seek, o.ask);

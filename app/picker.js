@@ -1,7 +1,9 @@
 // Choix du modèle et fenêtre « Modèles ». Utilise settings, refresh, drawAll et busy de renderer.js.
 const picker = (() => {
   const $ = (id) => document.getElementById(id), P = 'openrouter/';
-  const IDEAS = [['qwen3.5:4b', 'Rapide et léger', 3.3], ['ministral-3:8b', 'Mistral, bon en français', 6], ['gemma4:12b', 'Google, polyvalent', 7.7], ['ministral-3:14b', 'Mistral, plus costaud', 9.1]];
+  const IDEAS = [...(MODELE.nom ? [[MODELE.court, 'Oryon 1.5, le modèle maison : code et français', MODELE.octets / 1e9]] : []), ['qwen3.5:4b', 'Rapide et léger', 3.3], ['ministral-3:8b', 'Mistral, bon en français', 6], ['gemma4:12b', 'Google, polyvalent', 7.7], ['ministral-3:14b', 'Mistral, plus costaud', 9.1], ['qwen3.6:35b-a3b', 'Très costaud, fait pour être partagé entre la carte et la mémoire vive', 23, true]]; let spots = {};
+  const MOE = /(?:^|[-:])\d+b-a\d+b|gpt-oss|mixtral|qwen3\.6:(?:35b|latest)/, spot = (n) => { const s = make('small', spots[n]?.text || '', 'spot'); if (spots[n]) s.dataset.at = spots[n].state; return s; };
+  async function where() { const r = await api.partage('voir', [...locals.map((m) => ({ name: m.name, size: m.size, moe: MOE.test(m.name) })), ...IDEAS.map(([name, , s, moe]) => ({ name, size: s * 1e9, moe: !!moe }))]).catch(() => null); if (r) { spots = r.at; drawLocal(); } }
   const FAMILIES = ['openai/gpt', 'anthropic/claude-opus', 'anthropic/claude-sonnet', 'anthropic/claude-haiku', 'google/gemini', 'mistralai/', 'deepseek/', 'x-ai/grok'];
   let locals = [], list = null, names = {};
   const make = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -31,11 +33,11 @@ const picker = (() => {
       const r = make('div'), b = make('button', 'Supprimer'); let sure = false;
       b.disabled = locals.length < 2;
       b.onclick = async () => { if (!sure) { sure = true; b.textContent = 'Confirmer'; return; } const e = await api.models('remove', m.name); $('pullMsg').textContent = e.error || ''; await fill(); drawLocal(); };
-      r.append(make('span', m.name), make('small', go(m.size / 1e9)), b); return r;
+      const s = make('span', m.name); s.append(spot(m.name)); r.append(s, make('small', go(m.size / 1e9)), b); return r;
     });
-    for (const [n, about, size] of IDEAS) if (!locals.some((m) => m.name === n)) {
+    for (const [n, about, size, moe] of IDEAS) if (!locals.some((m) => m.name === n || m.name === `${n}:latest`) && !(moe && !['carte', 'partage'].includes(spots[n]?.state))) { // les très gros : seulement si ce PC peut les porter
       const r = make('div'), s = make('span', n + ' '), b = make('button', 'Télécharger');
-      s.append(make('small', about)); b.onclick = () => pull(n);
+      s.append(make('small', about), spot(n)); b.onclick = () => pull(n);
       r.append(s, make('small', go(size)), b); rows.push(r);
     }
     $('localList').replaceChildren(...rows);
@@ -83,7 +85,7 @@ const picker = (() => {
     if (!show.length) $('onlineList').append(make('div', 'Aucun modèle trouvé.'));
   }
   async function open() {
-    $('model').value = settings.model; $('models').showModal(); drawLocal();
+    $('model').value = settings.model; $('models').showModal(); drawLocal(); where();
     const a = await api.models('account'); drawAccount(a);
     if (a.hasKey) await loadOnline();
   }

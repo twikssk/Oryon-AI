@@ -17,7 +17,7 @@ globalThis.arrivee = (() => {
   const begin = (model) => api.install('go', model).then(show);
   async function show(n) {
     if (!n) return; const was = s.state; s = n; draw(); refresh(); if (was !== n.state) globalThis.welcomeLook?.(lastState);
-    if (n.state === 'done' && was !== 'done') { settings = (await api.saveSettings({ base: n.model, ...(settings.model !== 'auto' && !netModel(settings.model) && { model: n.model }) })).settings; await picker.fill(); api.warm(n.model); globalThis.welcomeLook?.(lastState); gone = setTimeout(close, 30000); }
+    if (n.state === 'done' && was !== 'done') { settings = (await api.saveSettings({ base: n.model === MODELE.court ? `${n.model}:latest` : n.model, ...(settings.model !== 'auto' && !netModel(settings.model) && { model: n.model === MODELE.court ? `${n.model}:latest` : n.model }) })).settings; await picker.fill(); api.warm(n.model); globalThis.welcomeLook?.(lastState); gone = setTimeout(close, 30000); }
   }
   // Une vraie question avant la fin : on le dit, et la question reste dans la barre
   function patience() { const h = $('hint'), t = on() ? `Je n’ai pas encore mon cerveau : l’installation est à ${s.percent || 0} %. Garde ta question, ou essaie « montre-moi Saturne ».` : 'Il me manque mon cerveau pour répondre. Relance l’installation en haut à droite.'; h.textContent = t; setTimeout(() => { if (h.textContent === t) h.textContent = ''; }, 9000); }

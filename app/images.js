@@ -23,7 +23,7 @@ let notify = () => {}, prepare = async () => {}, load = null, job = null, instal
 const bin = () => process.env.TWIKS_SD_BIN || at('moteur', TAG, WIN ? 'sd-cli.exe' : 'sd-cli'), model = (k) => at('modeles', FILES[k][1]);
 const ready = () => fs.existsSync(bin()) && Object.keys(FILES).every((k) => fs.existsSync(model(k)));
 const state = () => ({ ready: ready(), size: NEED, load: load && { percent: load.percent, label: load.label }, busy: !!job, error: installError, supported: WIN ? process.arch === 'x64' : MAC ? process.arch === 'arm64' : !!(process.env.TWIKS_SD_BIN || process.env.TWIKS_SD_ENGINE) });
-const tell = (m) => notify({ ...state(), ...m });
+const tell = (m) => notify({ ...state(), ...m }), tellHere = tell; let other = () => false; // une vidéo est en cours
 
 // ---------- téléchargement ----------
 // Reprend là où il s'est arrêté, puis vérifie l'empreinte annoncée par le site.
@@ -49,6 +49,14 @@ async function fetchFile(url, out, sha, signal, onBytes) {
   if (sha) { const h = crypto.createHash('sha256'); await pipeline(fs.createReadStream(part), h, { signal }); if (h.digest('hex') !== sha) { fs.rmSync(part, { force: true }); throw new Error('Le fichier reçu est abîmé. Relance le téléchargement.'); } }
   fs.renameSync(part, out);
 }
+let fetching = null;
+function engine(signal, onBytes) { // le moteur, partagé avec les vidéos ; un seul téléchargement à la fois
+  if (fs.existsSync(bin())) return Promise.resolve(); return (fetching ||= (async () => {
+    const zip = at('moteur', 'moteur.zip'), tmp = at('moteur', TAG + '.tmp'), out = at('moteur', TAG); await fetchFile(ENGINE[0], zip, ENGINE[1], signal, onBytes);
+    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true }); for (const [n, d] of unzip(fs.readFileSync(zip))) { const f = path.posix.basename(n.replace(/\\/g, '/')); if (/^[\w.+ -]+$/.test(f)) fs.writeFileSync(path.join(tmp, f), d, { mode: 0o755 }); }
+    fs.rmSync(out, { recursive: true, force: true }); fs.renameSync(tmp, out); fs.rmSync(zip, { force: true }); if (!fs.existsSync(bin())) throw new Error('Le moteur d’images est incomplet.');
+  })().finally(() => { fetching = null; }));
+}
 async function install() {
   if (load) return state(); if (ready()) return state();
   installError = ''; const ctrl = new AbortController(); load = { ctrl, percent: 0, label: 'Préparation' }; tell();
@@ -56,12 +64,7 @@ async function install() {
   try {
     fs.mkdirSync(dir, { recursive: true }); let free = Infinity; try { const s = fs.statfsSync(dir); free = s.bavail * s.bsize; } catch { /* inconnu */ }
     const missing = Object.keys(FILES).filter((k) => !fs.existsSync(model(k))).reduce((n, k) => n + FILES[k][2], 0); if (free < (missing + 1) * 1e9) throw new Error(`Il faut ${Math.ceil(missing + 1)} Go libres sur le disque.`);
-    if (!fs.existsSync(bin())) {
-      load.label = 'Moteur';
-      const zip = at('moteur', 'moteur.zip'), tmp = at('moteur', TAG + '.tmp'), out = at('moteur', TAG); await fetchFile(ENGINE[0], zip, ENGINE[1], ctrl.signal, (b) => progress('bin', b));
-      fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true }); for (const [n, d] of unzip(fs.readFileSync(zip))) { const f = path.posix.basename(n.replace(/\\/g, '/')); if (/^[\w.+ -]+$/.test(f)) fs.writeFileSync(path.join(tmp, f), d, { mode: 0o755 }); }
-      fs.rmSync(out, { recursive: true, force: true }); fs.renameSync(tmp, out); fs.rmSync(zip, { force: true }); if (!fs.existsSync(bin())) throw new Error('Le moteur d’images est incomplet.');
-    }
+    load.label = 'Moteur'; await engine(ctrl.signal, (b) => progress('bin', b));
     for (const k of ['vae', 'llm', 'dit']) { const [repo, name, gb] = FILES[k]; if (!fs.existsSync(model(k))) { load.label = 'Modèle d’images'; await fetchFile(`${HF}${repo}/resolve/main/${name}`, model(k), null, ctrl.signal, (b) => progress(k, b)); } progress(k, gb * 1e9); }
   } catch (e) { installError = ctrl.signal.aborted ? '' : e.message; }
   load = null; tell(); return state();
@@ -78,7 +81,7 @@ function stop() { if (!job) return; job.stopped = true; if (WIN) spawnSync('task
 // Modifier une image : celles créées ici, et celles ajoutées depuis le PC s'il n'y a personne dessus. Ce modèle tourne librement sur la machine : il ne doit pas servir à inventer des images d'une vraie personne.
 // Le tri se fait ici, sur la machine (garde.js). Sans lui, ou s'il échoue, on ne modifie pas.
 const WATCH = { body: ['https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx', 'c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063', 35.9e6], face: ['https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx', '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4', 0.23e6], palm: ['https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/palm_detection_mediapipe/palm_detection_mediapipe_2023feb.onnx', '78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c', 3.9e6] }, seenOk = new Map();
-async function someone(i) {
+async function someone(i, tell = tellHere) {
   const st = fs.statSync(at(i.file)), key = `${i.id}:${st.size}:${st.mtimeMs}`; if (seenOk.has(key)) return seenOk.get(key); const file = {};
   for (const [k, [url, sha, size]] of Object.entries(WATCH)) { file[k] = at('garde', k + '.onnx'); const good = () => { try { return crypto.createHash('sha256').update(fs.readFileSync(file[k])).digest('hex') === sha; } catch { return false; } }; if (!good()) { fs.rmSync(file[k], { force: true }); tell({ step: 'Je prépare la vérification des photos, une seule fois…', percent: 2 }); await fetchFile(url, file[k], sha, AbortSignal.timeout(300000), (n) => tell({ step: 'Je prépare la vérification des photos, une seule fois…', percent: Math.min(20, Math.round(n / size * 20)) })); } }
   tell({ step: 'Je vérifie la photo…', percent: 22 }); let m = nativeImage.createFromPath(at(i.file)); const z = m.getSize(), k = 1280 / Math.max(z.width, z.height); if (!z.width) throw new Error('image illisible'); if (k < 1) m = m.resize({ width: Math.max(2, Math.round(z.width * k)), height: Math.max(2, Math.round(z.height * k)), quality: 'best' }); const s = m.getSize(), pixels = m.toBitmap({ scaleFactor: 1 }); if (pixels.length !== s.width * s.height * 4) throw new Error('taille inattendue');
@@ -100,7 +103,7 @@ function add({ bytes, from, prompt, photo, replace }) {
 }
 async function create({ prompt, size, from, dims }) {
   prompt = String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 1500); if (!prompt) return { error: 'Décris l’image que tu veux.' };
-  if (job) return { error: 'Une image est déjà en cours.' }; if (!ready()) return { error: 'Le modèle d’images n’est pas encore téléchargé.' };
+  if (job) return { error: 'Une image est déjà en cours.' }; if (other()) return { error: 'Une vidéo est en cours. Attends qu’elle soit finie.' }; if (!ready()) return { error: 'Le modèle d’images n’est pas encore téléchargé.' };
   if (refused(prompt)) return { error: 'Je ne crée pas d’images de nu ou à caractère sexuel.' };
   const mine = job = { stopped: false }, id = Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), file = id + '.png', [W, H] = dims || SIZES[size] || SIZES.carre, seed = crypto.randomInt(1, 2 ** 31 - 1), t0 = Date.now(); tell({ step: 'Je libère la carte graphique…', percent: 2 });
   try {
@@ -131,4 +134,4 @@ async function handle(action, v, win) {
   if (action === 'save') { const i = find(v), n = i.prompt.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w -]+/g, '').trim().slice(0, 50) || 'image', r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), n + '.png'), filters: [{ name: 'Image PNG', extensions: ['png'] }] }); if (r.canceled) return false; await fs.promises.copyFile(at(i.file), r.filePath); return true; }
   throw new Error('action inconnue');
 }
-module.exports = { handle, stop: () => { load?.ctrl.abort(); stop(); }, init: (n, p) => { notify = n; prepare = p; }, refused };
+module.exports = { handle, stop: () => { load?.ctrl.abort(); stop(); }, init: (n, p) => { notify = n; prepare = p; }, refused, busy: () => !!job, watch: (f) => { other = f; }, kit: { engine, fetchFile, bin, someone, find, path: (i) => at(i.file), strip: (t) => STRIP.test(String(t).normalize('NFC')), supported: () => state().supported } };

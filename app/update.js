@@ -50,7 +50,7 @@ async function run() {
     ex.on('entry', (h, stream, next) => {
       const [top, dir, ...rel] = h.name.split('/');
       size += h.size || 0;
-      if (size > 50e6) return next(new Error('Mise à jour trop grosse.'));
+      if (size > 200e6) return next(new Error('Mise à jour trop grosse.'));
       if (h.type !== 'file' || dir !== 'app' || !rel.length || !rel.at(-1) || rel.includes('..') || /[\\:]/.test(h.name)) { stream.on('end', next); return stream.resume(); }
       const f = path.join(tmp, ...rel); fs.mkdirSync(path.dirname(f), { recursive: true });
       pipeline(stream, fs.createWriteStream(f)).then(() => next(), next);

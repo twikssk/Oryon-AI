@@ -60,10 +60,10 @@ const braces = (t) => { const s = t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(
 const REAL = /\b(?:NameError|TypeError|AttributeError|SyntaxError|IndentationError|TabError|UnboundLocalError|ImportError|IndexError|KeyError|ZeroDivisionError|RecursionError|ReferenceError|RangeError|ValueError)\b/;
 // files : [{ name, text }] ; exist : noms déjà dans le dossier. Renvoie { errors, tried } ; tried : le code a vraiment été lancé.
 async function check(files, { exist = [], bulle } = {}) {
-  const errors = [], all = new Set(files.map((f) => f.name.replace(/^\.\//, ''))), here = new Set(exist), pages = files.filter((f) => /^html?$/.test(ext(f.name))), used = new Set(); let tried = false, read = false;
+  const errors = [], all = new Set(files.map((f) => f.name.replace(/^\.\//, ''))), here = new Set(exist), pages = files.filter((f) => /^html?$/.test(ext(f.name))), used = new Set(); let tried = false, read = false, game = 0;
   for (const f of files) errors.push(...holes(f.name, f.text));
   for (const p of pages) { read = true; const r = html(p.name, p.text, files, here); errors.push(...r.errors); for (const f of files) if (JS.test(ext(f.name)) && p.text.includes(f.name.split('/').pop())) used.add(f.name);
-    if (!r.errors.length && !r.far && bulle) { const t = await bulle.page(p.name, files); if (!t.skip) tried = true; for (const e of t.errors || []) errors.push({ file: p.name, ...e }); } }
+    if (!r.errors.length && !r.far && bulle) { const t = await bulle.page(p.name, files); if (!t.skip) tried = true; if (t.game) game = t.game; for (const e of t.errors || []) errors.push({ file: p.name, ...e }); } }
   for (const f of files) {
     const e = ext(f.name);
     if (JS.test(e) && !used.has(f.name)) { read = true; const web = !/\brequire\s*\(|\bprocess\.|\bmodule\.exports|^\s*import\s/m.test(f.text) && /\b(?:document|window)\./.test(f.text), known = new Set(web ? files.filter((x) => JS.test(ext(x.name)) && x !== f).flatMap((x) => [...js(x.name, x.text, { web: true }).names]) : []), r = js(f.name, f.text, { web, known }); errors.push(...r.errors, ...needs(f.name, f.text, all, here)); if (!r.errors.length) errors.push(...await invented(f.name, f.text));
@@ -73,7 +73,7 @@ async function check(files, { exist = [], bulle } = {}) {
     else if (e === 'json') { read = true; try { JSON.parse(f.text); } catch (x) { errors.push({ file: f.name, msg: `ce fichier JSON est mal écrit : ${x.message.slice(0, 160)}` }); } }
     else if (e === 'css') { read = true; const n = braces(f.text); if (n) errors.push({ file: f.name, msg: n > 0 ? `il manque ${n} accolade${n > 1 ? 's' : ''} fermante${n > 1 ? 's' : ''}` : 'il y a une accolade fermante en trop' }); }
   }
-  const seen = new Set(); return { errors: errors.map(({ undef, ...e }) => e).filter((e) => { const k = `${e.file}|${e.line || ''}|${e.msg}`; return !seen.has(k) && seen.add(k); }).slice(0, 12), tried, read };
+  const seen = new Set(); return { errors: errors.map(({ undef, ...e }) => e).filter((e) => { const k = `${e.file}|${e.line || ''}|${e.msg}`; return !seen.has(k) && seen.add(k); }).slice(0, 12), tried, read, ...(game && { game }) };
 }
 const say = (e) => `- ${e.file}${e.line ? `, ligne ${e.line}` : ''} : ${e.msg}${e.code ? `\n  ${e.code}` : ''}`;
 module.exports = { check, js, html, say };

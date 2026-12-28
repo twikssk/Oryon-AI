@@ -10,7 +10,7 @@ const opt = (type, name, description, more = {}) => ({ type, name, description, 
   { name: 'version', description: 'La dernière version d’Oryon et ses nouveautés' },
   { name: 'telecharger', description: 'Le lien pour télécharger Oryon' },
   { name: 'aide', description: 'Ce que sait faire le bot' },
-].map((c) => ({ type: 1, contexts: [0], ...c })), NAMES = new Set(LIST.map((c) => c.name)), HASH = crypto.createHash('sha1').update(JSON.stringify(LIST)).digest('hex').slice(0, 12);
+].map((c) => ({ type: 1, ...c })), NAMES = new Set(LIST.map((c) => c.name)), HASH = crypto.createHash('sha1').update(JSON.stringify(LIST)).digest('hex').slice(0, 12);
 let io = null; const jobs = new Map();
 const can = (i, b) => { let p = 0n; try { p = BigInt(i.member?.permissions || 0); } catch { /* rien */ } return (p & ADMIN) === ADMIN || (p & b) === b; };
 const born = (id) => Number((BigInt(id) >> 22n) + 1420070400000n), many = (n) => `${n.toLocaleString('fr-FR')} message${n > 1 ? 's' : ''}`, QUIET = { parse: [] };
@@ -19,8 +19,8 @@ const button = (label, id, style) => ({ type: 2, style, label, custom_id: id }),
 
 // ---------- mettre les commandes sur le serveur ----------
 // Une par une : les commandes que ce bot aurait déjà d'un autre programme restent en place
-async function sync(guild, on) {
-  const app = await discord.app(), url = `/applications/${app}/guilds/${guild}/commands`, there = await discord.raw('GET', url); if (on) { for (const c of LIST) await discord.raw('POST', url, c); return HASH; } for (const c of there) if (NAMES.has(c.name)) await discord.raw('DELETE', `${url}/${c.id}`); return '';
+async function sync(guild, on, fresh = true) { // fresh : tout renvoyer ; sinon, seulement celles qui ont disparu de Discord
+  const app = await discord.app(), url = `/applications/${app}/guilds/${guild}/commands`, there = await discord.raw('GET', url); if (on) { const seen = new Set(there.filter((c) => c.type === 1 || !c.type).map((c) => c.name)); for (const c of LIST) if (fresh || !seen.has(c.name)) await discord.raw('POST', url, c); const now = await discord.raw('GET', url), n = LIST.filter((c) => now.some((x) => x.name === c.name)).length; if (n < LIST.length) throw new Error(`Discord n’en a gardé que ${n} sur ${LIST.length}.`); return HASH; } for (const c of there) if (NAMES.has(c.name)) await discord.raw('DELETE', `${url}/${c.id}`); return '';
 }
 
 // ---------- /clear ----------

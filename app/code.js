@@ -306,10 +306,11 @@ globalThis.coder = (() => {
     });
   }
   // Une image envoyée seule : cette consigne part au modèle, elle ne s'affiche jamais
+  const BROKEN = /\b(?:marche|fonctionne|demarre|s ouvre|s affiche|lance|bouge|avance|charge|repond|tire|saute|clique)(?:nt|s)? (?:toujours |plus |meme )?(?:pas|plus|mal|rien|bizarre)\b|\bbug\w*\b|\bplante\w*\b|\bcrash\w*|\bfreez\w*|\bfige\w*\b|\becran (?:noir|blanc|vide)\b|\bcorrige\w*\b|\berreurs?\b|\brepare\w*\b/;
   const ALONE = 'Code ce que montre cette image.';
   async function send() {
     const tray = pieces.code, shown0 = tray.any, typed = $('ask').value.trim(); if ((!typed && !shown0) || tray.busy || busy || !canSend()) return; const text = typed || ALONE;
-    const isNew = creer.fresh(text) || (shown0 && creer.copy(typed)), f = isNew && active && !selection() && active.state.doc.toString().trim() ? null : active, s = f && selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
+    const how = skills.now(text, cur?.messages || []), want = how.goal || how.rest || text, isNew = creer.fresh(want) || (!!how.id && creer.fresh(`fais ${want}`)) || (how.kept && !active) || (shown0 && creer.copy(typed)), f = isNew && active && !selection() && active.state.doc.toString().trim() ? null : active, s = f && selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
     const small = online() ? 200000 : localMax();
     if ((sel || all).length > small) return msg(online() ? 'Ce fichier est trop long. Sélectionne la partie à modifier.' : 'Ce fichier est trop long pour un modèle local. Sélectionne la partie à modifier, ou choisis un modèle en ligne.');
     if (f && /(?:^|\/)\.env(?:\.|$)/i.test(f.path)) return msg('Ce fichier contient tes clés : Oryon ne l’envoie à aucun modèle. Clique sur un autre fichier, puis redemande.');
@@ -320,27 +321,30 @@ globalThis.coder = (() => {
     else if (f) sent = `Le fichier ${f.path} est vide.\n\n`;
     const from = folder?.root || ''; const target = f && { path: f.path, sel, from: s?.from };
     // Les anciens échanges restent courts : le fichier ouvert fait foi. Sans fichier ouvert, le dernier code donné part en entier, sinon il ne peut que le réécrire de zéro.
-    const chat = cur, before = chat.messages.slice(-6), lastCode = !f && !isNew ? before.findLast((m) => m.role === 'assistant' && m.content.includes('```') && m.content.length <= small) : null;
+    const chat = cur, before = chat.messages.slice(how.kept ? -20 : -6), lastCode = !f && !isNew ? before.findLast((m) => m.role === 'assistant' && m.content.includes('```') && m.content.length <= small) : null;
     const past = before.map((m) => ({ role: m.role, content: m === lastCode ? m.content : m.content.replace(/```[\s\S]*?(?:```|$)/g, '[ancien code]').slice(0, 1500) || (m.images ? '(image envoyée sans texte)' : '…'), ...(m.images && !isNew && { images: m.images }) }));
     const images = tray.take(), user = { role: 'user', content: typed, ...(images.length && { images }) }, reply = { role: 'assistant', content: '', note: 'Réflexion…', ...(target && { target: { path: target.path, sel: target.sel || '', from: target.from } }) };
     if (!chat.messages.length) { $('talkLog').replaceChildren(); if (!chat.title) chat.title = (typed || 'Image').replace(/\s+/g, ' ').slice(0, 60); $('sessName').textContent = nameOf(chat); } chat.messages.push(user, reply); chat.at = Date.now(); $('ask').value = ''; $('ask').style.height = 'auto'; keepAll();
     const box = $('talkLog'), node = el('div', 'bot'); box.append(draw(user), node); live = { m: reply, node };
     let queued = false;
-    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) { if (ghost) ghost.off = true; return; } if (busy && !creer.asks(text)) write(reply.content, isNew ? text : chat.title || text, target, f); bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
+    const paint = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; if (chat !== cur) { if (ghost) ghost.off = true; return; } if (busy && !creer.asks(want)) write(reply.content, isNew ? want : chat.title || want, target, f); bubble(live?.m === reply ? live.node : node, reply, target); if (stick) box.scrollTop = box.scrollHeight; }); };
     paint(); box.scrollTop = box.scrollHeight;
     const id = crypto.randomUUID(), asked = settings.model;
     busy = { id, on(m) { if (m.type === 'step') { reply.note = m.data; paint(); } if (m.type === 'text') { reply.content += m.data; reply.note = 'Écriture en cours…'; paint(); } } };
     redraw();
+    if (f && !sel && all.trim() && BROKEN.test(text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ')) && /\.(?:html?|js|py)$/i.test(f.path)) { // « ça marche pas » : on relance d'abord le fichier, pour lui donner la vraie erreur
+      reply.note = 'Je lance ton fichier pour voir…'; orb.set({ mode: 'think' }); paint(); const l = await api.code('list', dirname(f.path)), exist = l.ok ? (l.ok.items || l.ok).map((x) => x.path) : []; const v = await api.soin({ id, model: asked, question: text, files: [{ name: f.path, text: all }], exist, only: true }).catch(() => null);
+      if (v?.state === 'vu' && (v.errors.length || v.tried)) sent += v.errors.length ? `Je viens de lancer ce fichier, voici les vraies erreurs constatées :\n${v.text}\nCorrige-les, en plus de ce que je signale.\n\n` : 'Je viens de lancer ce fichier : aucune erreur affichée. Le problème vient donc de la logique : relis le code pas à pas en suivant ce que je décris.\n\n'; reply.note = 'Réflexion…'; paint(); }
     orb.set({ mode: 'think' }); // la sphère s'active pendant qu'il écrit
     const r = await api.chat({ id, model: asked, messages: [...past, { role: 'user', content: sent + text, ...(images.length && { images }) }], code: true, said: text });
     busy = null; if (r.text?.length > reply.content.length) reply.content = r.text; reply.note = ''; orb.set({ mode: 'idle' });
     reply.lang = reply.content.match(/^```(\w+)/m)?.[1];
-    if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
+    if (r.skills) reply.skills = r.skills; if (r.blind) reply.blind = true; else if (!r.ok) reply.error = `Pas de réponse : ${r.error}`;
     else if (r.stopped) reply.error = 'Réponse arrêtée : le code est peut-être incomplet.';
     else if (r.cut) reply.error = 'La réponse a été coupée car trop longue. Sélectionne une partie du fichier et redemande.';
     else if (!reply.content) reply.error = 'Réponse vide. Reformule ou réessaie.';
     if (reply.content && metaOf(asked, r)) reply.meta = metaOf(asked, r);
-    if (r.ok && !r.stopped && !r.cut && reply.content) { const o = { isNew, root: chat.root || from, f, all }; await mend(chat, reply, text, target, o, paint); if (!reply.check?.keep) await deliver(chat, reply, text, target, o); delete reply.fixed; } endWrite();
+    if (r.ok && !r.stopped && !r.cut && reply.content) { const o = { isNew, root: chat.root || from, f, all }; await mend(chat, reply, want, target, o, paint); if (!reply.check?.keep) await deliver(chat, reply, want, target, o); delete reply.fixed; } endWrite();
     const here = live?.node || node; live = null; if (chat === cur) { const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 160; bubble(here, reply, target); if (stick) box.scrollTop = box.scrollHeight; } chat.at = Date.now(); if (sessions.includes(chat)) store(); redraw();
   }
 
@@ -365,6 +369,17 @@ globalThis.coder = (() => {
     for (const p of [...open.keys()]) if (p === it.path || p.startsWith(it.path + '/')) { if (open.get(p) === active) active = null; open.delete(p); }
     active ||= [...open.values()].at(-1) || null; display(); drawTree();
   };
+  // ---------- la voix : on parle, il code, et il dit en deux phrases ce qu'il a fait. Le code, lui, n'est jamais lu ----------
+  const plat = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(?:(?:ok|oui|bon|allez|c est bon|stp|vas y|oryon|orion) )+/, '').replace(/(?: (?:stp|s il te plait|merci|maintenant))+$/, '');
+  function resume(m) { if (m.error) return m.error; const code = /```/.test(m.content), t = m.content.replace(/```[\s\S]*?(?:```|$)/g, '\n').replace(/`([^`]*)`/g, '$1').replace(/^\s*(?:#+|[-*+]|>|\d+\.)\s+/gm, '').replace(/\*\*|__/g, '').split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter((x) => /[\p{L}]{3}/u.test(x) && !/[:：]$/.test(x)); let out = ''; for (const x of t) { if (out.length + x.length > (code ? 230 : 480)) break; out += (out ? ' ' : '') + x + (/[.!?…]$/.test(x) ? '' : '.'); } const choice = active?.before != null; return [out || (code ? 'Le code est prêt.' : 'C’est fait.'), choice ? 'Dis « garde tout » ou « refuse ».' : m.made?.changed && m.before != null ? 'Dis « annule » si ça ne te va pas.' : ''].filter(Boolean).join(' '); }
+  async function turn(text) {
+    const n = plat(text), diff = active?.before != null; if (/^(?:garde|accepte|valide|je garde)(?: (?:tout|ca|les changements|ces changements|le code))*$/.test(n)) { if (!diff) return cur?.messages.at(-1)?.made ? 'C’est déjà dans le fichier.' : 'Il n’y a pas de changement à garder.'; $('diffYes').click(); return 'C’est gardé.'; }
+    if (/^(?:refuse|je refuse|rejette|annule|reviens en arriere|remets comme avant|remet comme avant)(?: (?:tout|ca|les changements|ces changements))*$/.test(n)) { if (diff) { $('diffNo').click(); return 'D’accord, j’ai remis comme avant.'; } const m = cur?.messages.at(-1); if (m?.made?.changed && m.before != null) { await undo(m); return $('codeMsg').textContent || 'D’accord, j’ai remis comme avant.'; } return 'Il n’y a rien à annuler.'; } if (/^(?:enregistre|sauvegarde)(?: (?:tout|ca|le fichier|le code|ce fichier))*$/.test(n)) { if (!active) return 'Aucun fichier n’est ouvert.'; await save(); return 'C’est enregistré.'; } if (/^(?:ouvre |lance |fais |commence )?(?:une )?nouvelle (?:session|discussion)$/.test(n)) { start(); return 'Nouvelle session. Je t’écoute.'; }
+    if (busy) return 'Je finis d’abord ce que je fais.'; if (!canSend()) return 'Le modèle n’est pas encore prêt.'; const i = $('ask'), draft = i.value.trim(); i.value = draft ? `${draft}\n${text}` : text; const chat = cur, had = chat?.messages.length || 0; await send(); const m = (chat || cur)?.messages.at(-1); if (!m || m.role !== 'assistant' || (chat || cur).messages.length <= had) return $('codeMsg').textContent || 'Je n’ai pas pu envoyer ta demande.'; return resume(m);
+  }
+  const salle = { el: $('askVoice'), turn, order: (t) => /^(?:garde|accepte|valide|refuse|rejette|annule|enregistre|sauvegarde|arrete|stop)(?: (?:tout|ca|les changements|le fichier|le code))*$/.test(plat(t)), state(on) { const b = $('askMic'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = b.ariaLabel = on ? 'Arrêter la voix' : 'Parler'; $('ask').placeholder = on ? 'Parle, je t’écoute…' : 'Que veux-tu coder ou modifier ?'; } };
+  $('askMic').onclick = () => { if (!talk.on && !canSend()) return msg('Le modèle n’est pas encore prêt.'); talk.toggle(); };
+  skills.slash($('ask'));
   $('askForm').onsubmit = (e) => { e.preventDefault(); busy ? api.stop(busy.id) : send(); };
   $('ask').oninput = () => { const i = $('ask'); i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; refresh(); };
   $('ask').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send(); } };
@@ -375,5 +390,5 @@ globalThis.coder = (() => {
     const i = cur?.messages.indexOf(m) ?? -1, u = cur?.messages[i - 1]; if (!shown || i < 1 || !u?.images) return false; if (busy) return true;
     cur.messages.splice(i - 1, 2); show(); pieces.code.put(u.images).then(() => { $('ask').value = u.content || ''; send(); }); return true;
   }
-  return { refresh, again, view: viewer };
+  return { refresh, again, view: viewer, turn, salle };
 })();

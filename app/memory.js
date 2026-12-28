@@ -166,7 +166,7 @@ Si une information remplace une note existante, mets le numéro de l'ancienne da
       const use = models.find((m) => m.name === model()) || models[0]; if (!use || mine.signal.aborted) return; // jamais recharger un modèle juste pour ça
       const known = store.facts.slice(-120), snapshot = known.map((f) => f.id);
       const res = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.any([mine.signal, AbortSignal.timeout(90000)]), body: JSON.stringify({
-        model: use.name, stream: false, think: false, format: FORMAT, keep_alive: eco.KEEP, options: { ...eco.opts(), num_ctx: size(use.name), num_predict: 500, temperature: 0 },
+        model: use.name, stream: false, think: false, format: FORMAT, keep_alive: eco.KEEP, options: { ...eco.opts(use.name), num_ctx: size(use.name), num_predict: 500, temperature: 0 },
         messages: [{ role: 'system', content: LEARN }, { role: 'user', content: `Nous sommes le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'full' })}. Remplace « demain », « mardi », etc. par la vraie date.\n\nDéjà noté :\n${known.map((f, i) => `${i + 1}. ${f.text}`).join('\n') || '(rien)'}\n\nNouveaux messages :\n${job.lines.join('\n')}` }] }) });
       if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
       const out = JSON.parse((await res.json()).message.content);
