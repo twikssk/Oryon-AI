@@ -21,6 +21,9 @@ Un assistant IA pour Windows, en français, qui te répond à l'écrit comme à 
 - **Faire apparaître presque tout** : « c'est quoi la Joconde ? », et il te la montre en t'en parlant.
 - **Dessiner des plans en 3D** : maison, meubles, murs, à modifier à la souris, à partir d'une phrase ou d'une photo, puis à visiter.
 - **Faire des prods** : choisis un style ou décris ce que tu veux, il compose. Change tout à la main, enregistre ta voix avec autotune, exporte en WAV ou MP3.
+- **Créer un morceau entier** avec les paroles et la voix, dont du rap, directement sur ton PC si sa carte graphique suit.
+- **Trouver où marcher** : « une rando facile près de Gérardmer », ou « lac des Corbeaux à La Bresse ». Carte, relief, étapes et fichier GPS.
+- **Donner la météo et les trajets** : « il va pleuvoir ce week-end ? », « je suis à combien de temps de Strasbourg ? ». De vrais calculs, pas des chiffres inventés.
 - **Monter tes vidéos** : « fais un montage dynamique avec une musique », et il choisit les moments, compose la musique et coupe sur le rythme. Avec une partie de Valorant, « que mes kills » cherche tes kills. Et à la main : couper, texte, sous-titres automatiques, motion design, export MP4.
 - **Créer des vidéos** sur ton PC, jusqu'à 20 secondes avec le son, si ta machine est assez puissante.
 - **Suivre tes habitudes avec des skills** : tape `/` pour choisir une façon de travailler, crée les tiens ou importe-les.
@@ -45,16 +48,18 @@ Il faut Windows 10 ou 11 en 64 bits, et environ 15 Go de place pour tout install
 - Tes clés sont chiffrées par Windows et ne partent qu'au service concerné.
 - Avec « OK Oryon » activé, le micro reste ouvert, mais l'écoute se fait sur ton PC et ce qui n'est pas pour lui est oublié aussitôt. Tu peux le couper dans Réglages > Voix.
 - Oryon ne lit la page ouverte dans ton navigateur que quand tu lui demandes d'agir dessus ou de t'en parler. Avec un modèle en ligne, il te demande ton accord avant de lui envoyer son contenu.
-- Dans Prod, « Depuis un lien » écoute le son de ton PC pendant quelques dizaines de secondes, seulement après ton clic. La vidéo n'est pas téléchargée.
+- Dans Studio, « Depuis un lien » écoute le son de ton PC pendant quelques dizaines de secondes, seulement après ton clic. La vidéo n'est pas téléchargée.
 - Avec un modèle en ligne, tes messages partent chez ce service. Les recherches web passent par DuckDuckGo.
 - Les autres fonctions en ligne (musique, paroles, recherche d'artistes, import de skills, cartes, voitures 3D, graphiques et cours de bourse, recherche d'images et de personnes, bot Discord, applis connectées) contactent leur service quand tu t'en sers.
 - Si tu actives les réponses du bot Discord, les questions où on le mentionne arrivent sur ton PC et passent par ton modèle. Les autres messages ne sont pas lus.
+- La météo, les trajets et les randonnées envoient le lieu demandé à des services ouverts (Open-Meteo, OpenStreetMap, Waymarked Trails, IGN). La ville que tu donnes est gardée sur ton PC.
+- « Mes appareils » est éteint au départ. Si tu l'actives, tes discussions et tes projets passent, chiffrés, par un gist secret de ton propre compte GitHub.
 - L'appli demande à GitHub s'il y a une mise à jour, au démarrage puis toutes les 3 heures, et l'installe au redémarrage suivant.
 
 Pour tout effacer, supprime le dossier de l'appli et `%APPDATA%\Oryon AI`.
 
 ## Un problème ?
-Ouvre une [issue](https://github.com/twikssk/oryon-ai/issues) avec ce que tu as fait et une capture. **Ne montre jamais une clé.**
+Dans Oryon, va dans Réglages > Général > **Signaler un problème** : il prépare un rapport sans tes discussions ni tes clés. Relis-le, puis colle-le dans une [issue](https://github.com/twikssk/oryon-ai/issues) avec une capture. Une issue est visible par tout le monde. **Ne montre jamais une clé.**
 
 ## Soutenir Oryon
 

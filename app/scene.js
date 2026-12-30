@@ -276,6 +276,7 @@ const scene = (() => {
   function imageOf(text) {
     if (/\bmontages?\b/i.test(text) && text.length < 200 && globalThis.realisateur.demande(text)) return { body: '', cut: text, alone: true };
     if (/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|je veux|je voudrais) )*(?:ouvre|ouvrir|lance|va (?:dans|sur|au)|aller (?:dans|au)|fais(?: moi)?|faire|affiche)(?: (?:le|la|l|un|du|mon|au|espace|onglet|mode))* montages?(?: video)?(?: (?:stp|maintenant))?$/.test(flat(text))) return { body: '', image: '', cut: true, alone: true };
+    { const s = globalThis.morceaux?.demande(text); if (s != null) return { body: '', image: '', song: s, alone: true }; }
     { const n = flat(text).replace(/^(?:(?:ok|bon|allez|oryon|orion|stp|tu peux|peux tu|je veux(?: que tu)?|je voudrais|j aimerais) )+/, ''); if (/^(?:ouvre|ouvrir|lance|va (?:dans|sur|au)|affiche)(?: (?:le|la|l|un|mon|au|espace|onglet|mode))* (?:prods?|studio(?: de musique)?|beatmaker)(?: (?:stp|maintenant))?$/.test(n)) return { body: '', image: '', beat: '', alone: true }; if (globalThis.prod?.lien(text) && /\b(?:prods?|instrus?|instrumentales?|beats?)\b/.test(n) && !/\b(?:code|script|site|discord|telecharge\w*|paroles?)\b/.test(n)) return { body: '', image: '', beat: text.trim(), alone: true }; if (/^(?:(?:fais|cree|genere|compose|donne)(?: moi)? )?(?:une? )?(?:nouvelle )?(?:production|prod|instru\w*|beat)\b/.test(n) && !/\b(?:bot|discord|code|script|site|logo|image|video)\b/.test(n) && globalThis.artistes?.brief(text)) return { body: '', image: '', beat: text.trim(), alone: true }; if (/\btype ?beat\b|\bprods?\b|\binstrus?\b/.test(n) && !/\b(?:bot|discord|code|script|site|paroles?|logo|image|video)\b/.test(n) && globalThis.artistes?.read(text)?.ask === 'prod') return { body: '', image: '', beat: text.trim(), alone: true }; if (/^(?:fais|fait|faire|cree|creer|compose|composer|genere|generer)(?: (?:moi|nous))?(?: (?:une?|des|la))?(?: (?:nouvelle|petite|belle|grosse))* (?:prods?|instrus?|instrumentales?|beats?|type beat)\b/.test(n) && !/\b(?:bot|discord|code|script|site|paroles?|logo|image|video)\b/.test(n)) return { body: '', image: '', beat: text.trim(), alone: true }; }
     const mv = filmOf(text); if (mv) return mv;
     const pl = planOf(text); if (pl) return pl;
@@ -332,10 +333,12 @@ const scene = (() => {
     if (orb.place && /^(?:(?:et|ok|dans) )*la ville$/.test(n)) return into('entre dans la ville');
     // « lance la démo », « montre-moi une démonstration de tout ce que tu sais faire »
     if ((m = n.match(/^(?:(?:ok|bon|allez|vas y|oryon|orion|stp|tu peux|peux tu|est ce que tu peux) )*(?:(?:relance|lance|demarre|commence|joue|affiche|montre|fai[st]?|faire|start|play|show|arrete|stop|stoppe|coupe|quitte)[rsz]? )?(?:(?:moi|nous|me|toi|en|la|le|une|ta|the|a) )*(?:demo|demonstration|visite guidee)(?: (?:complete|generale|de tout|de l ia|de l appli|de l application|de toute l ia|de toi|d oryon|de tout ce que tu (?:sais|peux) faire|de ce que tu (?:sais|peux) faire|stp|s il te plait|maintenant|please))*$/))) return { body: '', demo: !/\b(?:arrete|stop|stoppe|coupe|quitte)[rsz]?\b/.test(n), alone: true };
+    const walk = globalThis.rando?.order(text); if (walk) return { body: '', walk, alone: true };
     const tune1 = globalThis.reglages?.order(text); if (tune1) return { body: '', reglage: tune1, alone: true };
     const touch = globalThis.retouche?.order(text); if (touch) return { body: '', touch, alone: true };
     const cry = globalThis.crieur?.order(text); if (cry) return { body: '', cry, alone: true };
     const guild = globalThis.serveur?.order(text); if (guild) return { body: '', guild, alone: true };
+    const hor = globalThis.horloge?.order(text); if (hor) return { body: '', hor, alone: true };
     const orbs = globalThis.spheres?.order(n); if (orbs) return { body: '', orbs, alone: true };
     const deal = globalThis.trade?.order(text); if (deal) return { body: '', trade: deal, chart: true, alone: true };
     const chart = globalThis.bourse?.order(n); if (chart) return { body: '', chart, alone: true };
@@ -373,10 +376,12 @@ const scene = (() => {
     count++;
     if (o.multi) return both(o.multi);
     if (o.demo != null) { if (!o.demo) demo.stop(); else setTimeout(demo.start, 60); return ''; }
+    if (o.walk) return globalThis.rando.run(o.walk);
     if (o.reglage) return globalThis.reglages.run(o.reglage);
     if (o.touch) return globalThis.retouche.run(o.touch);
     if (o.cry) return globalThis.crieur.run(o.cry);
     if (o.guild) return globalThis.serveur.run(o.guild);
+    if (o.hor) return globalThis.horloge.run(o.hor);
     if (o.orbs) return globalThis.spheres.run(o.orbs);
     if (o.trade) return globalThis.trade.run(o.trade);
     if (o.chart) return globalThis.bourse.run(o.chart);
@@ -388,6 +393,7 @@ const scene = (() => {
     if (o.music) return tune.run(o.music); if ($('big').open) $('big').close(); globalThis.bourse?.close(); // on demande à voir autre chose
     if (o.film != null) { if (o.still) films.animate(painter.shown); painter.setMode('video'); views.go('image').then(() => { $('pText').value = o.film; painter.refresh(); if (o.film || o.still) films.create(o.film, o.how || {}); }); return ''; }
     if (o.plan != null) { painter.setMode('plan'); views.go('image').then(() => (o.snap ? capture.open() : o.plan && planner.ask(o.plan, true))); return ''; }
+    if (o.song != null) { globalThis.morceaux.ouvre(o.song); return ''; }
     if (o.beat != null) { painter.setMode('prod'); views.go('image').then(() => o.beat && studio.ask(o.beat)); return ''; }
     if (o.cut) { painter.setMode('montage'); views.go('image'); if (typeof o.cut === 'string') setTimeout(() => monteur.ask(o.cut), 700); return ''; }
     if (o.image != null) { painter.setMode('image'); views.go('image').then(() => o.image && painter.create(o.image)); return ''; }

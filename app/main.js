@@ -10,7 +10,11 @@ const OLLAMA = 'http://127.0.0.1:11434';
 const EDITION = require('./edition.js'), LOCAL = 'qwen3.5:9b';
 const DEFAULTS = { name: 'Oryon AI', accent: '#4db8ff', shortcut: 'Control+Shift+Space', model: EDITION.public ? 'auto' : LOCAL, autostart: false, voice: 6, voiceFr: 'miro-high', mini: MAC ? 'Control+Alt+O' : 'Alt+O', miniEar: true, aide: 'Control+Shift+O', aideLang: 'anglais', miniCoin: 'bas-droite', user: '', gpu: 'auto', lang: 'fr', readAloud: false, clock: true, warm: '#ffb02e', titles: true, barge: true, wake: true, mic: '', web: true, think: true, memory: true, online: [], codeRoot: '' };
 
-const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), videos = require('./videos.js'), montage = require('./montage.js'), prods = require('./prods.js'), music = require('./music.js');
+// Le journal : les dernières erreurs du processus principal, gardées sur la machine pour « Signaler un problème ». Ce qui est privé est effacé avant d'être écrit.
+const signale = require('./signale.js'), JOURNAL = path.join(app.getPath('userData'), 'journal.json'); let journal = (() => { try { const l = JSON.parse(fs.readFileSync(JOURNAL, 'utf8')); return Array.isArray(l) ? l.slice(-60) : []; } catch { return []; } })(), ecrit = null;
+function noter(t) { const s = signale.propre(t); if (!s) return; const d = journal.at(-1); if (d?.t === s) { d.n++; d.at = Date.now(); } else journal.push({ at: Date.now(), o: 'moteur', t: s, n: 1 }); journal = journal.slice(-60); ecrit ||= setTimeout(() => { ecrit = null; fs.promises.writeFile(JOURNAL, JSON.stringify(journal)).catch(() => {}); }, 1500); }
+{ const vrai = console.error.bind(console); console.error = (...a) => { try { noter(signale.dire(a)); } catch { /* le journal ne doit jamais gêner */ } vrai(...a); }; }
+const update = require('./update.js'), models = require('./models.js'), files = require('./files.js'), objects = require('./objects.js'), images = require('./images.js'), videos = require('./videos.js'), chanson = require('./chanson.js'), montage = require('./montage.js'), prods = require('./prods.js'), music = require('./music.js');
 const pics = require('./pics.js'), connect = require('./connect.js'), web = require('./web.js'), strong = require('./strong.js'), pc = require('./pc.js'), eco = require('./economie.js'), mini = require('./mini.js'), aide = require('./aide.js');
 // Les vidéos lues dans Oryon ne doivent pas passer pour la musique de l’ordinateur
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
@@ -190,6 +194,14 @@ function renameShortcuts() {
   try { fs.mkdirSync(dir, { recursive: true }); shell.writeShortcutLink(to, l ? 'replace' : 'create', { target: exe, cwd: path.dirname(exe), description: 'Oryon AI', icon: logo, iconIndex: 0 }); } catch (e) { console.error('raccourci', e); }
 }
 
+// Sur Mac, l'appli installée s'appelait « TWIKS AI ». On ne peut la renommer que fermée : un petit script attend qu'elle se ferme, la renomme, et la rouvre si on redémarrait.
+// Seul le nom du dossier change : la signature, les autorisations et les données restent les mêmes. Si le Mac refuse, l'appli garde son nom et se rouvre quand même.
+const RENOMME = 'n=0; while kill -0 "$1" 2>/dev/null; do n=$((n+1)); [ $n -gt 150 ] && exit 1; sleep 0.2; done; a="$2"; if [ ! -e "$3" ] && mv "$2" "$3"; then a="$3"; fi; if [ "$4" = 1 ]; then open "$a"; fi';
+function renameMac(reopen) {
+  if (!MAC || !app.isPackaged) return false; const from = path.resolve(process.execPath, '../../..'), to = path.join(path.dirname(from), 'Oryon AI.app'); if (path.basename(from) !== 'TWIKS AI.app' || /\/AppTranslocation\/|^\/Volumes\//.test(from) || fs.existsSync(to)) return false;
+  try { fs.accessSync(path.dirname(from), fs.constants.W_OK); const c = spawn('/bin/sh', ['-c', RENOMME, 'oryon', String(process.pid), from, to, reopen ? '1' : '0'], { detached: true, stdio: 'ignore', cwd: '/' }); c.on('error', () => {}); c.unref(); return !!c.pid; } catch (e) { console.error('nom', e.message); return false; }
+}
+
 // ---------- discussion ----------
 // Son caractère : celui d'OpenJarvis s'il existe déjà, sinon un fichier à lui
 const soul = () => { const old = path.join(process.env.OPENJARVIS_HOME || path.join(os.homedir(), '.openjarvis'), 'SOUL.md'); return fs.existsSync(old) ? old : file('personnalite.md'); };
@@ -362,11 +374,11 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
     if (onPc || onApp) { // une action sur la machine ou dans l'appli, dite avec d'autres mots
       send('tool', onApp ? '@l’appli' : '@ton PC'); const box = onApp ? agir.box((n, a) => win.webContents.executeJavaScript(`agent.play(${JSON.stringify(n)}, ${JSON.stringify(a)})`), onPc ? pc.doer() : null, async ({ valeur, unite }) => { const m = cours.ask(`prix ${valeur === 'or' ? 'de l’or' : valeur === 'nvidia' ? 'nvda' : valeur} ${unite || ''}`, chart); return m ? (await cours.read({ ...m, n: 60 })).text : 'Marché inconnu.'; }, words0) : pc.doer(); let held = ''; const r = await models.withTools({ model, messages: messages.slice(-5), asked, name: settings.name, persona: persona(), memory: '', rules: onApp ? `${onPc ? pc.ACTS + ' ' : ''}${agir.RULES(String(screen || '').slice(0, 900))}${quotes ? '\n\n' + quotes : ''} Ne dis jamais que c’est fait sans avoir appelé l’outil. Si la personne discute sans rien demander, réponds normalement.` : pc.ACTS, box, short: !!spoken, signal: ctrl.signal, onText: (t) => (box.used ? send('text', t) : (held += t)), onTool: (n) => send('tool', `@${n}`) }); if (!box.used && held.trim()) send('text', pc.claims(held) ? (onApp ? agir.DIDNT : pc.DIDNT) : held); return { ok: true, ...r };
     }
-    if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mon PC, puis de redemander. N'invente aucun fichier.]` }];
+    if (disk === 'dossiers' && !connect.pick(words0, chat).on.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu peux chercher dans les fichiers de l'ordinateur, mais aucun dossier n'est encore choisi. Dis en une phrase d'en ajouter un dans Réglages > Mes appareils > Cet ordinateur, puis de redemander. N'invente aucun fichier.]` }];
     else if (!code && !pictured) { // la demande parle d'une appli connectée : le modèle peut aller y lire
       const said1 = typed || spoken || messages.at(-1).content, p = connect.pick(said1, chat, messages.filter((m) => m.role === 'user').at(-2)?.content);
       if (p.missing.length && connect.wants(p.asked || said1)) { // rien n'est connecté : on le dit tout de suite, sans laisser le modèle promettre de regarder
-        const c = p.missing[0]; send('text', `Je ne peux pas encore regarder : ${c.name} n’est pas connecté à Oryon. ${spoken ? 'Va dans Réglages, Plugins, pour le connecter' : 'Clique sur le bouton en dessous pour le connecter'}, puis redemande-moi.`); return { ok: true, link: { id: c.id, name: c.name } }; }
+        const c = p.missing[0]; send('text', `Je ne peux pas encore regarder : ${c.name} n’est pas connecté à Oryon. ${spoken ? 'Va dans Réglages, Connexions, pour le connecter' : 'Clique sur le bouton en dessous pour le connecter'}, puis redemande-moi.`); return { ok: true, link: { id: c.id, name: c.name } }; }
       if (p.on.length) {
         send('tool', `@${p.on[0].name}`); const got1 = await connect.first(p.on, p.asked || said1); if (ctrl.signal.aborted) return { ok: true, stopped: true };
         if (got1?.error) { send('text', `Je n’arrive pas à regarder. ${got1.error}`); return { ok: true, link: { id: p.on[0].id, name: p.on[0].name } }; }
@@ -378,7 +390,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
         connect.used(chat, p.on.map((c) => c.id)); if (box.errors.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Ces applis ne répondent pas, dis-le : ${box.errors.join(' ')}]` }];
         const r = await models.withTools({ model, messages, asked, name: settings.name, persona: persona(), memory: mem.facts, rules: connect.RULES(p.on), box, short: !!spoken, signal: ctrl.signal, onText: (t) => send('text', t), onTool: (n) => send('tool', `@${n}`) }); return { ok: true, priv: true, ...r };
       }
-      if (p.missing.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu n'as pas accès à ${p.missing.slice(0, 2).map((c) => c.name).join(' ni à ')}. Si on te demande d'y regarder, dis en une phrase de le connecter dans Réglages > Plugins. N'invente jamais ce qu'il contient.]` }];
+      if (p.missing.length) messages = [...messages.slice(0, -1), { ...messages.at(-1), content: `${messages.at(-1).content}\n\n[Tu n'as pas accès à ${p.missing.slice(0, 2).map((c) => c.name).join(' ni à ')}. Si on te demande d'y regarder, dis en une phrase de le connecter dans Réglages > Connexions. N'invente jamais ce qu'il contient.]` }];
     }
     // Une question qui demande des informations à jour : on cherche d'abord, on répond ensuite
     let found = null; const said0 = typed || spoken || messages.at(-1).content, want = !code && !pictured && settings.web !== false ? web.need(said0, !!spoken) : '';
@@ -436,7 +448,7 @@ ipcMain.handle('plugin', async (_e, action, v) => {
   if (action === 'open') { // seulement un raccourci déjà enregistré dans les réglages
     const s = (settings.shortcuts || []).find((x) => x.id === v); if (!s) return 'Je ne trouve plus ce raccourci.';
     if (s.kind === 'site') { let u; try { u = new URL(s.target); } catch { return 'Cette adresse n’est pas bonne.'; } if (!/^https?:$/.test(u.protocol)) return 'Cette adresse n’est pas bonne.'; await shell.openExternal(u.href); return ''; }
-    if (!path.isAbsolute(s.target) || !fs.existsSync(s.target)) return `Je ne trouve plus ${s.name}. Choisis-la de nouveau dans Réglages > Plugins.`; return (await shell.openPath(s.target)) ? `Je n’arrive pas à ouvrir ${s.name}.` : '';
+    if (!path.isAbsolute(s.target) || !fs.existsSync(s.target)) return `Je ne trouve plus ${s.name}. Choisis-la de nouveau dans Réglages > Connexions.`; return (await shell.openPath(s.target)) ? `Je n’arrive pas à ouvrir ${s.name}.` : '';
   }
   return null;
 });
@@ -461,7 +473,9 @@ ipcMain.handle('plan', async (_e, prompt, image) => {
 ipcMain.handle('camera', async (_e, on) => { camera = !!on && (!MAC || await systemPreferences.askForMediaAccess('camera').catch(() => false)); return camera; });
 ipcMain.handle('apparition', (e, action, v) => { objects.init(file('objets')); return require('./apparition.js').handle(action, v, (p) => { if (!e.sender.isDestroyed()) e.sender.send('garage', p); }, async (name) => { // le nom en anglais, quand Wikipédia ne l'a pas
   const base = await localBase().catch(() => ''), model = settings.model && settings.model !== 'auto' ? settings.model : base; if (!model) return ''; const t = await Promise.race([models.draft({ model, prompt: `Traduis en anglais ce nom d’objet, en 1 à 4 mots. Réponds seulement par la traduction, sans phrase : ${String(name).slice(0, 80)}` }), new Promise((ok) => setTimeout(() => ok(''), 15000))]); const s = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/[^\p{L}\p{N} '-]/gu, '').trim(); return s.split(' ').length <= 5 ? s : ''; }); });
-ipcMain.handle('comprendre', async (_e, q) => { const t = String(q?.text || '').slice(0, 160); if (!t || requests.size || !settings.model || settings.model === 'auto') return ''; try { return await models.command({ model: settings.model, text: t, screen: String(q.screen || '').slice(0, 300) }); } catch (e) { console.error('comprendre', e.message); return ''; } });
+ipcMain.handle('comprendre', async (_e, q) => { // un seul mot du modèle pour savoir ce que la phrase veut dire
+  const t = String(q?.text || '').slice(0, 220); if (!t || requests.size || !settings.model) return ''; try { let model = settings.model; if (model === 'auto') { if (!q.outils && !q.trajet) return ''; const l = models.hasKey() ? strong.line('simple', await models.usable()) : []; model = l.length ? strong.full(l[0]) : await localBase(); if (!model) return ''; }
+    return await models.command({ model, text: t, trajet: !!q.trajet, outils: !!q.outils, screen: String(q.screen || '').slice(0, 300) }); } catch (e) { console.error('comprendre', e.message); return ''; } });
 ipcMain.handle('cours', (_e, action, v) => (action === 'candles' && Object.hasOwn(cours.M, v?.sym) && Object.hasOwn(cours.SPAN, v.span) ? cours.candles(v.sym, v.span) : action === 'price' && Object.hasOwn(cours.M, v) ? cours.price(v) : Promise.reject(new Error('inconnu'))));
 ipcMain.handle('pc', (_e, action, v) => pc.handle(action, v));
 // Oryon 1 : tes questions choisies, dans un fichier à envoyer sur la machine qui entraîne le modèle.
@@ -497,10 +511,25 @@ ipcMain.handle('saveSettings', (_e, next) => {
 ipcMain.handle('update', async (_e, action, value) => {
   if (action === 'key') { await update.setKey(String(value)); return update.status(); }
   if (action === 'check') return update.check();
-  if (action === 'restart') { if (!mayLeave()) return update.status(); await cleanup(); app.relaunch(); app.exit(0); }
+  if (action === 'restart') { if (!mayLeave()) return update.status(); await cleanup(); if (!renameMac(true)) app.relaunch(); app.exit(0); }
   return update.status();
 });
+ipcMain.handle('journal', async () => { const m = update.status(); let o = 'absent'; try { const r = await fetch(OLLAMA + '/api/version', { signal: AbortSignal.timeout(1500) }); if (r.ok) o = String((await r.json()).version || 'présent').slice(0, 20); } catch { /* éteint */ } return { version: m.version, maj: m.text, appareil: `${process.platform} ${process.arch}, système ${os.release()}, ${os.cpus()[0]?.model || ''} (${os.cpus().length} cœurs)`, memoire: `${(os.totalmem() / 1e9).toFixed(0)} Go, ${(os.freemem() / 1e9).toFixed(1)} Go libres`, modele: String(settings?.model || ''), ollama: o, journal }; });
 ipcMain.handle('texture', (_e, name) => { if (!/^[a-z]{3,10}$/.test(name)) throw new Error('image inconnue'); return fs.promises.readFile(path.join(__dirname, 'astres', name + '.jpg')); });
+// Randonnées : sentiers, altitudes, météo et carte viennent de services ouverts, sans clé. Les morceaux de carte déjà vus restent un mois sur la machine.
+const sentier = require('./sentier.js'), MAPS = path.join(app.getPath('userData'), 'cartes'); let swept = false;
+async function carte(k, z, x, y) {
+  let u = sentier.tile(k, z, x, y); if (!u) return null; const f = path.join(MAPS, `${k}-${z}-${x}-${y}`), old = await fs.promises.stat(f).catch(() => null); if (old && Date.now() - old.mtimeMs < 30 * 864e5) return fs.promises.readFile(f);
+  if (!swept) { swept = true; fs.promises.readdir(MAPS).then(async (l) => { if (l.length < 6000) return; const s = (await Promise.all(l.map(async (n) => [n, (await fs.promises.stat(path.join(MAPS, n)).catch(() => ({ mtimeMs: 0 }))).mtimeMs]))).sort((a, b) => a[1] - b[1]); for (const [n] of s.slice(0, 3000)) await fs.promises.rm(path.join(MAPS, n), { force: true }); }).catch(() => {}); }
+  if (process.env.TWIKS_RANDO_TEST) u = `${process.env.TWIKS_RANDO_TEST}/tuile/${k}/${z}/${x}/${y}`; const r = await fetch(u, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': `OryonAI/${app.getVersion()} (https://github.com/twikssk/oryon-ai)` } }).catch(() => null); if (!r?.ok || !/^image\//.test(r.headers.get('content-type') || '')) return old ? fs.promises.readFile(f) : null; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 2e6) return null; await fs.promises.mkdir(MAPS, { recursive: true }); fs.promises.writeFile(f, b).catch(() => {}); return b;
+}
+ipcMain.handle('rando', async (_e, action, ...a) => {
+  if (action === 'tuile') return carte(...a); if (['area', 'search', 'route', 'alt', 'meteo', 'autour', 'trajet', 'poi', 'lac', 'previsions'].includes(action)) return sentier[action](...a);
+  if (action === 'lien') { const u = new URL(String(a[0])); if (!/^https?:$/.test(u.protocol)) throw new Error('adresse refusée'); await shell.openExternal(u.href); return true; }
+  if (action === 'gpx') { const t = String(a[0]); if (!t.startsWith('<?xml') || t.length > 2e7) throw new Error('tracé illisible'); const r = await dialog.showSaveDialog(win, { title: 'Enregistrer l’itinéraire', defaultPath: path.join(app.getPath('downloads'), `${String(a[1] || 'Randonnée').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 80) || 'Randonnée'}.gpx`), filters: [{ name: 'Itinéraire GPX', extensions: ['gpx'] }] }); if (r.canceled) return ''; await fs.promises.writeFile(r.filePath, t); return r.filePath; }
+  throw new Error('action inconnue');
+});
+ipcMain.handle('appareils', (_e, action, ...a) => require('./appareils.js').handle(action, ...a));
 ipcMain.handle('lieu', (_e, name, from, ask) => require('./lieu.js').find(name, from, ask));
 ipcMain.handle('photo', (_e, k, z, x, y) => require('./lieu.js').photo(k, z, x, y).catch(() => null));
 ipcMain.handle('places', async () => JSON.parse(await fs.promises.readFile(path.join(__dirname, 'astres', 'lieux.json'), 'utf8')));
@@ -509,7 +538,7 @@ images.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('images
 music.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('music', s); });
 ipcMain.handle('garage', (e, action, value) => { objects.init(file('objets')); return require('./garage.js').handle(action, value, (p) => { if (!e.sender.isDestroyed()) e.sender.send('garage', p); }); });
 ipcMain.handle('music', (_e, action, value) => music.handle(action, value));
-videos.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('videos', s); }, () => unload()); images.watch(videos.busy);
+videos.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('videos', s); }, () => unload()); images.watch(() => videos.busy() || chanson.busy()); chanson.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('chanson', s); }, () => unload());
 let hearing = 0; // le son du PC : ouvert quelques secondes, seulement quand la personne clique sur « J'écoute » dans Prod
 ipcMain.handle('prods', async (_e, action, v) => {
   if (action === 'sons') return JSON.parse(await fs.promises.readFile(path.join(__dirname, 'sons', 'sons.json'), 'utf8'));
@@ -523,7 +552,8 @@ ipcMain.handle('prods', async (_e, action, v) => {
   let last; for (const model of line) { try { const t = await models.draft({ model, prompt: String(v || '').slice(0, 24000) }); if (t) return t; } catch (e) { last = e; console.error('prod', model, e.message); } } throw last || new Error('réponse vide');
 });
 ipcMain.handle('montage', (_e, action, v) => montage.handle(action, v, win, (kind, id) => (kind === 'video' ? videos.pathOf(String(id)) : images.kit.path(images.kit.find(String(id))))));
-ipcMain.handle('videos', (_e, action, value) => videos.handle(action, value, win));
+ipcMain.handle('videos', (_e, action, value) => (action === 'create' && chanson.busy() ? { error: 'Un morceau est en cours. Attends qu’il soit fini.' } : videos.handle(action, value, win)));
+ipcMain.handle('chanson', (_e, action, value) => chanson.handle(action, value, win));
 ipcMain.handle('images', (_e, action, value) => images.handle(action, value, win));
 ipcMain.handle('retry', () => start());
 const skills = require('./skills')({ read: readJson, write: writeJson });
@@ -558,7 +588,7 @@ ipcMain.handle('openPersona', () => {
 });
 
 async function cleanup() {
-  images.stop(); videos.stop(); montage.stop(); music.stop(); aide.quit();
+  images.stop(); videos.stop(); chanson.stop(); montage.stop(); music.stop(); aide.quit();
   quitting = true;
   globalShortcut.unregisterAll();
   await freeGpu();
@@ -583,6 +613,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
   });
   win.on('page-title-updated', (e) => e.preventDefault());
+  win.on('unresponsive', () => console.error('fenêtre bloquée : elle ne répond plus')); win.on('responsive', () => console.error('fenêtre débloquée'));
+  let chute = 0; win.webContents.on('render-process-gone', (_, d) => { console.error('fenêtre arrêtée', d.reason, d.exitCode); try { fs.writeFileSync(JOURNAL, JSON.stringify(journal)); } catch { /* tant pis */ } if (quitting || cleaned || d.reason === 'clean-exit' || Date.now() - chute < 30000) return; chute = Date.now(); setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 300); }); // la page tombe : on la rouvre au lieu de laisser une fenêtre vide
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -644,7 +676,7 @@ else {
     e.preventDefault();
     if (quitting || !mayLeave()) return;
     require('./presence.js').stop(); // le bot passe hors ligne tout de suite
-    await cleanup();
+    await cleanup(); renameMac(false);
     app.quit();
   });
 }

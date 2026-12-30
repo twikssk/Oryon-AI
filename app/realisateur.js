@@ -6,7 +6,7 @@ globalThis.realisateur = (() => {
     dynamique: { n: 'dynamique', debut: [2, 2], plans: [[1, 1, 2], [2, 1, 1], [1, 1, 1, 1], [2, 2], [1, 2, 1]], cams: ['coup', 'avance', 'droite', 'pulse', 'gauche', 'recule'], trans: ['zoom', 'glisse', 'monte'], tous: 8, styles: ['jersey', 'jdrill', 'trap', 'house'], humeur: 'entrainante' },
     jeu: { n: 'de tes kills', debut: [4], plans: [[2, 2]], cams: ['coup'], trans: ['zoom'], tous: 8, styles: ['jdrill', 'trap', 'lourd', 'rage'] },
     epique: { n: 'épique', debut: [4], plans: [[4], [2, 2], [2, 1, 1], [4], [1, 1, 2]], cams: ['avance', 'recule', 'droite', 'coup', 'gauche'], trans: ['zoom', 'noir'], tous: 12, styles: ['trap', 'lourd', 'drill'], humeur: 'epique', lead: 'violons' },
-    sombre: { n: 'sombre', debut: [4], plans: [[2, 2], [4], [2, 1, 1]], cams: ['avance', 'gauche', 'recule', 'droite'], trans: ['noir', 'fondu'], tous: 8, styles: ['sombre', 'club', 'lourd'] },
+    sombre: { n: 'sombre', debut: [4], plans: [[2, 2], [4], [2, 1, 1]], cams: ['avance', 'gauche', 'recule', 'droite'], trans: ['noir', 'fondu'], tous: 8, styles: ['froid', 'sombre', 'club', 'lourd'] },
     calme: { n: 'calme', debut: [4], plans: [[4], [4, 4], [8]], cams: ['avance', 'droite', 'recule', 'gauche'], trans: ['fondu'], tous: 4, styles: ['planant', 'lofi'], humeur: 'douce' },
     triste: { n: 'émouvant', debut: [4], plans: [[4], [4, 4]], cams: ['avance', 'recule'], trans: ['fondu', 'noir'], tous: 4, styles: ['melo', 'planant'], humeur: 'triste', lead: 'piano' },
     joyeux: { n: 'joyeux', debut: [2, 2], plans: [[2, 2], [2, 1, 1], [1, 1, 2]], cams: ['avance', 'pulse', 'droite', 'gauche'], trans: ['glisse', 'rond', 'monte'], tous: 8, styles: ['pop', 'afro', 'house'], humeur: 'entrainante' },

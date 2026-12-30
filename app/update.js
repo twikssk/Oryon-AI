@@ -1,6 +1,6 @@
 // Mises à jour depuis le dépôt GitHub privé. La clé (lecture seule) est chiffrée par le système et ne va qu'à api.github.com.
 const { app, safeStorage } = require('electron');
-const fs = require('fs'), path = require('path'), zlib = require('zlib');
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const { Readable } = require('stream'), { pipeline } = require('stream/promises');
 module.paths.push(process.env.TWIKS_MODULES || '');
 const tar = require('tar-stream');
@@ -23,13 +23,22 @@ function setKey(k) {
 }
 const status = () => ({ ...info, version: boot?.version || '?', hasKey: OPEN || fs.existsSync(keyFile) });
 
-async function call(url) {
-  const res = await fetch(API + url, { headers: { ...(!OPEN && { Authorization: `Bearer ${getKey()}` }), Accept: 'application/vnd.github+json', 'User-Agent': 'TWIKS-AI' }, signal: AbortSignal.timeout(60000) });
+async function call(url, accept = 'application/vnd.github+json') {
+  const res = await fetch(API + url, { headers: { ...(!OPEN && { Authorization: `Bearer ${getKey()}` }), Accept: accept, 'User-Agent': 'TWIKS-AI' }, signal: AbortSignal.timeout(60000) });
   if (res.status === 401) throw new Error('Clé refusée ou expirée. Crée-en une nouvelle sur GitHub.');
   if (OPEN && [403, 429].includes(res.status)) throw new Error('GitHub demande d’attendre un peu. Réessaie plus tard.'); if (OPEN && res.status === 404) throw new Error('Pas de mise à jour disponible pour l’instant.');
   if (res.status === 403 || res.status === 404) throw new Error('La clé n’a pas accès au dépôt twiks-ai.');
   if (!res.ok) throw new Error(`GitHub a répondu ${res.status}`);
   return res;
+}
+// Seulement ce qui a changé : les fichiers identiques sont repris de l'appli qui tourne, les autres sont téléchargés un par un, et chacun est vérifié par son empreinte.
+const empreinte = (b) => crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'), MAX = OPEN ? 25 : 150;
+async function leger(sha, tmp) {
+  const t = await (await call(`/git/trees/${sha}?recursive=1`)).json(); if (t.truncated || !Array.isArray(t.tree)) return false;
+  const l = t.tree.filter((e) => e.type === 'blob' && /^app\/./.test(e.path)); if (!l.length || l.some((e) => !/^[0-9a-f]{40}$/.test(e.sha) || !/^100(?:644|755)$/.test(e.mode) || /[\\:]/.test(e.path) || e.path.split('/').some((x) => !x || x === '.' || x === '..')) || l.reduce((n, e) => n + (e.size || 0), 0) > 200e6) return false;
+  const neufs = []; for (const e of l) { const rel = e.path.slice(4), old = path.join(__dirname, rel), to = path.join(tmp, rel); const st = await fs.promises.stat(old).catch(() => null), b = st?.isFile() && st.size === e.size ? await fs.promises.readFile(old).catch(() => null) : null; if (b && empreinte(b) === e.sha) { await fs.promises.mkdir(path.dirname(to), { recursive: true }); await fs.promises.writeFile(to, b); } else neufs.push({ ...e, to }); }
+  if (neufs.length > MAX) return false; let n = 0; const total = neufs.length, dl = async () => { for (let e; (e = neufs.pop());) { const b = Buffer.from(await (await call(`/git/blobs/${e.sha}`, 'application/vnd.github.raw+json')).arrayBuffer()); if (empreinte(b) !== e.sha) throw new Error('Un fichier est arrivé abîmé.'); await fs.promises.mkdir(path.dirname(e.to), { recursive: true }); await fs.promises.writeFile(e.to, b); set('checking', `Téléchargement… ${++n} sur ${total}`); } };
+  await Promise.all([dl(), dl(), dl(), dl()]); return true;
 }
 async function run() {
   if (!boot) return set('idle', '');
@@ -45,7 +54,8 @@ async function run() {
   const out = path.join(boot.root, sha), tmp = out + '.tmp';
   if (!fs.existsSync(out)) {
     set('checking', 'Téléchargement…');
-    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+    const vide = () => { fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true }); }; vide();
+    if (!await leger(sha, tmp).catch((e) => { console.error('mise à jour légère', e.message); return false; })) { vide(); // sinon, l'appli entière comme avant
     const ex = tar.extract(); let size = 0;
     ex.on('entry', (h, stream, next) => {
       const [top, dir, ...rel] = h.name.split('/');
@@ -55,7 +65,7 @@ async function run() {
       const f = path.join(tmp, ...rel); fs.mkdirSync(path.dirname(f), { recursive: true });
       pipeline(stream, fs.createWriteStream(f)).then(() => next(), next);
     });
-    await pipeline(Readable.fromWeb((await call('/tarball/' + sha)).body), zlib.createGunzip(), ex);
+    await pipeline(Readable.fromWeb((await call('/tarball/' + sha)).body), zlib.createGunzip(), ex); }
     if (!['main.js', 'index.html', 'preload.js', 'version.json'].every((f) => fs.existsSync(path.join(tmp, f)))) throw new Error('Mise à jour incomplète.');
     fs.renameSync(tmp, out);
   }

@@ -1,4 +1,4 @@
-// Réglages > Plugins : les applis à connecter (Gmail, Notion…). La connexion elle-même se passe dans connect.js.
+// Réglages > Connexions : les applis à connecter (Gmail, Notion…). La connexion elle-même se passe dans connect.js.
 const connectors = (() => {
   const el = (t, c = '', x = '') => { const n = document.createElement(t); if (c) n.className = c; if (x) n.textContent = x; return n; }, button = (t, f, c = '') => { const b = el('button', c, t); b.type = 'button'; b.onclick = f; return b; };
   // dessins neutres, affichés tant que le logo officiel n'est pas chargé

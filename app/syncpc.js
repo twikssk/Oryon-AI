@@ -1,0 +1,7 @@
+// « Mes appareils » sur ordinateur : la clé GitHub est chiffrée par le système, et les demandes passent par le processus principal.
+globalThis.syncFond = { ...syncBase({
+  nom: /Mac/.test(navigator.platform) ? 'Mac' : 'PC', busy: () => !!busy || typeof chats === 'undefined' || !chats, chats: () => chats,
+  async putChats(l, del) { for (const c of l) { const i = chats.findIndex((x) => x.id === c.id); if (i >= 0) { Object.assign(chats[i], c); for (const k of Object.keys(chats[i])) if (!(k in c)) delete chats[i][k]; } else chats.push(c); } if (del.length) { chats = chats.filter((c) => !del.includes(c.id)); if (current && del.includes(current.id)) current = null; } await save(); const here = current && (l.some((c) => c.id === current.id) || !chats.includes(current) && current.id !== 'demo'); if (here || del.length && !current) drawAll(); else drawList(); },
+  facts: async () => (await api.memory('list')).map((f) => f.text), async putFacts(l, del, fid) { for (const t of l) await api.memory('add', t); if (del.length) for (const f of await api.memory('list')) if (del.includes(fid(f.text))) await api.memory('remove', f.id); },
+  prods: () => api.prods('list'), prod: (id) => api.prods('lire', id), putProd: (v) => api.prods('recevoir', v), delProd: async (id) => { await api.prods('remove', id); },
+}), config: () => api.appareils('config'), garde: (c) => api.appareils('garde', c), essai: (t) => api.appareils('essai', t), http: (m, p, b, e) => api.appareils('http', m, p, b, e), raw: (u) => api.appareils('raw', u), lien: (u) => api.rando('lien', u) };

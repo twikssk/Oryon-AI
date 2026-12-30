@@ -1,54 +1,171 @@
 {
-  "2.140.0": ["🎚️ Tes propres sons dans Prod | Bouton « Mes sons » : ajoute tes kicks, 808, mélodies et boucles. Oryon devine à quoi chacun sert, trouve sa note, et le joue dans ta prod. Ils restent dans ta liste pour les prochaines."],
-  "2.139.0": ["🎯 Que tes kills à toi | Le montage lit le nom du tueur : les kills d’un allié que tu regardes après ta mort sont écartés, et chaque extrait s’arrête avant le rapport de combat."],
-  "2.138.0": ["🎯 Le montage de tes kills | Mets une partie de Valorant dans Montage et dis « que mes kills » : Oryon les trouve tout seul, met les transitions, un flash et un coup de zoom sur chaque kill, et cale tout sur la musique."],
-  "2.137.0": ["🎤 Déplace tes voix de piste en piste | Dans « Morceau », glisse une voix vers le haut ou le bas : elle se colle à côté des autres. Le bouton « Ranger les voix » les regroupe d’un coup."],
-  "2.136.0": ["🎬 Le montage tout seul | Dis « fais un montage dynamique avec une musique » : Oryon choisit les meilleurs moments, compose la musique et cale les coupes sur le rythme. Aussi : calme, épique, triste, joyeux, « de 15 secondes pour TikTok », « avec ma musique »."],
-  "2.135.0": ["☁️ Cloud rap refait | Lent, aérien, étouffé : 808 tenue qui glisse, un seul clap par mesure, longues intros et ponts sans batterie. Deux nouveaux sons : Onde et Brume. Dis « fais une prod dans le style de PNL »."],
-  "2.134.0": ["🎼 De plus belles mélodies | Oryon trouve une petite idée, la fait évoluer sur les accords, puis pose une vraie fin. Il en écrit plus de cent et garde la meilleure. Demande-lui « une mélodie plus triste », épique, douce, entraînante, plus simple…"],
-  "2.133.0": ["🎻 De vrais instruments dans Prod | Piano à queue, violons, violoncelles, pizzicato, harpe, guitare, flûte, vibraphone, kalimba, claps et congas sont maintenant de vrais enregistrements. Tes anciennes prods en profitent aussi."],
-  "2.132.0": ["🪩 Nouveau style Club sombre | Couplet presque sans kick, puis refrain sur les quatre temps, avec une 808 qui saute d’octave et une boucle nerveuse. Dis « fais une prod club sombre »."],
-  "2.131.0": ["🌑 Trap sombre refaite | Plus lente, plus sombre, avec un clap qui rebondit et une 808 qu’on entend même sur de petites enceintes. L’ancienne version s’appelle maintenant « Trap lourde »."],
-  "2.130.0": ["🔥 Des prods de rap d’aujourd’hui | Sept nouveaux styles : Trap sombre, Rage, Plugg, Jerk / Hoodtrap, Detroit, Jersey drill et New jazz, avec leurs propres sons et leur batterie. Choisis « Rap actuel » pour une surprise, ou dis « fais une prod de rap actuel »."],
-  "2.129.0": ["⚖️ Carte graphique et mémoire vive | Oryon mesure comment chaque modèle se répartit sur ton PC et s’y adapte. La fenêtre Modèles te dit ce qui tient dans ta carte, ce qui sera partagé et ce qui est trop gros."],
-  "2.128.0": ["📘 Des skills | Oryon a maintenant des habitudes de développeur, adaptées de celles de Matt Pocock. Tape / dans un message pour en choisir un, par exemple /questions. Crée les tiens ou importe-les de GitHub dans Réglages > Skills."],
-  "2.127.0": ["🎤 Code à la voix | Dans Coder, clique sur le micro et parle : il écrit le code, puis te dit en deux phrases ce qu'il a fait. Dis « garde tout », « refuse », « enregistre » ou « arrête »."],
-  "2.124.0": ["✨ Des prods bien meilleures | Mélodies triées sur quinze idées, refrains plus épais, vraies fins de parties, batterie moins robotique, son plus clair et plus fort. Tes anciennes prods : ouvre-les et clique sur « Améliorer »."],
-  "2.119.0": ["🎙️ Une prod dans le style de ton rappeur | Dis « fais une prod dans le style de La Gui ». Oryon connaît les repères de plus de 170 artistes, cherche les autres sur internet, et retient ce que tu lui apprends."],
-  "2.116.0": ["🎧 Oryon rejoue ce qu’il entend | Depuis un lien YouTube ou un fichier, il relève maintenant la vraie batterie, la vraie basse, les accords et le moment où tout rentre, puis il règle les volumes pareil. La mélodie reste la tienne."],
-  "2.115.0": ["🔗 Une prod depuis un lien YouTube | Dans Prod, clique sur « Depuis un lien » ou colle le lien : Oryon écoute 40 secondes de la vidéo, trouve le style, le tempo, la tonalité, les accords et le rythme, puis te compose une prod neuve dans la même ambiance."],
-  "2.114.0": ["🎤 Ta voix avec autotune | Une note de musique dans le menu ouvre Prod. Importe une prod en MP3 : son tempo et sa tonalité sont trouvés. Enregistre-toi dessus, puis choisis : autotune léger ou fort, rap, planant, grave, téléphone…"],
-  "2.113.0": ["🎓 L’IA t’aide à faire ta prod | Dans Prod, pose n’importe quelle question ou dis ce que tu veux avec tes mots : « rends le refrain plus puissant ». Elle connaît ta prod, t’explique, et peut le faire à ta place."],
-  "2.112.0": ["🎹 Un studio pour faire des prods | Dans Images > Prod : choisis un style et Oryon compose tout. Change la batterie, les notes, les instruments et le mixage, pose ta voix, puis exporte en WAV ou en MP3. « Fais une prod drill à 142 »."],
-  "2.111.0": ["✨ Motion design dans le montage | Titres animés, compteurs, bouton « S’abonner », flèches, confettis, mouvements de caméra et transitions. Clique sur Motion, ou dis « anime tout »."],
-  "2.110.0": ["🎬 Un vrai coin montage | Dans Images > Montage : coupe, assemble, ajoute du texte, de la musique, des filtres et des sous-titres automatiques, enlève les silences, puis exporte en MP4. Tu peux aussi tout demander en écrivant."],
-  "2.109.0": ["🏠 Balade-toi dans ton plan | Envoie l’image d’un plan et dis « transforme ce plan en modèle 3D, je veux pouvoir m’y balader ». La maison se construit, meublée, et tu te retrouves dedans."],
-  "2.108.0": ["📷 Une photo devient un plan 3D | Dans Images > Plan 3D, prends ou importe la photo d’un plan, d’une pièce, d’une maison ou d’un objet. Tu corriges ensuite à la souris ou en le disant."],
-  "2.107.0": ["🔊 Des vidéos plus longues, avec le son | Jusqu’à 20 secondes, avec les bruits, l’ambiance et même des paroles : « fais une vidéo de 10 secondes avec du son d’un orage sur la mer ». Mets entre guillemets ce que quelqu’un doit dire."],
-  "2.106.0": ["🎬 Crée des vidéos sur ton PC | « Fais une vidéo d’un renard dans la neige », ou anime une image. 3 ou 5 secondes, en paysage, portrait ou carré, enregistrées en MP4."],
-  "2.105.0": ["🎵 Va où tu veux dans la musique | Une barre sous le titre, et un clic sur une ligne des paroles pour y aller. Les paroles sont aussi mieux calées avec Apple Music."],
-  "2.104.0": ["🎨 Change presque tout, juste en le disant | « Mets l’horloge en rouge et plus grande », « mets le menu à gauche », « ajoute un bouton qui ouvre Discord », « mets la voix de Siwis ». Ça marche sans IA."],
-  "2.103.0": ["🎛️ Modifie l’appli toi-même | « Change ça dans l’appli », puis clique sur un bouton : cache-le, change sa couleur, sa taille ou son texte. Tu vois avant de garder."],
-  "2.102.0": ["🧪 Il joue à tes jeux avant de te les donner | Oryon lance le jeu, y joue plus d’une minute en accéléré, repère ce qui casse et essaie de le réparer tout seul."],
-  "2.101.0": ["🖱️ Il se sert de ton navigateur | « Lance une vidéo de Squeezie », « clique sur le premier lien », « descends dans la page », « va sur l’onglet Gmail »."],
-  "2.100.0": ["⚡ Des commandes pour ton bot Discord | /clear vide un salon, et aussi /question, /sondage, /lent, /version et /telecharger."],
-  "2.99.0": ["💬 Ton bot Discord répond aux questions | On l’@ sur ton serveur, on pose sa question, et il répond avec ton modèle."],
-  "2.98.0": ["✍️ L’aide partout | Sélectionne un texte n’importe où, Ctrl + Maj + O : il corrige, traduit, résume ou répond, et le remet à sa place."],
-  "2.97.0": ["🔮 Une mini-sphère par-dessus tout | Alt + O : elle apparaît dans un coin, même sur un jeu en fenêtré, répond et s’en va."],
-  "2.96.0": ["Il te dit bonjour par ton prénom à l’ouverture"],
-  "2.95.0": ["🎮 Joue pendant qu’Oryon t’aide | Quand un jeu tourne, il laisse ta carte graphique et passe sur le processeur, tout seul."],
-  "2.94.0": ["🚀 S’installe en un clic | « Tout installer » : Oryon télécharge tout seul ce qu’il faut pour ta carte graphique, et tu joues avec lui en attendant."],
-  "2.93.0": ["🧠 Il apprend de ses erreurs de code | Chaque erreur corrigée est notée, et il la relit avant d’écrire le prochain programme."],
-  "2.92.0": ["Ton bot Discord reste en ligne tant qu’Oryon est ouvert"],
-  "2.91.0": ["📢 Un bot qui annonce tout seul | Tes nouveautés partent sur ton serveur, dans le salon que tu choisis."],
-  "2.90.0": ["🏗️ Ton serveur Discord en une phrase | « Crée un serveur pour mon clan » : salons, rôles, règlement et photo, tout est prêt."],
-  "2.89.0": ["Les mots s’allument pendant qu’Oryon parle"],
-  "2.87.0": ["Plusieurs demandes d’un coup : « coupe la musique et lance YouTube »"],
-  "2.86.0": ["« C’est où la Patagonie ? » : il te la montre sur le globe"],
-  "2.85.0": ["🎮 Lance tes jeux à la voix | Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League »."],
-  "2.84.0": ["Les sphères se personnalisent : couleurs, matière, taille, effets"],
-  "2.83.0": ["Il connaît les rappeurs, les youtubeurs et les streamers"],
-  "2.81.0": ["🔮 Fais apparaître ce que tu veux | « C’est quoi la Joconde ? » : elle apparaît, et Oryon t’en parle à voix haute."],
-  "2.80.0": ["🏠 Dessine ta maison en 3D | Murs, meubles, fenêtres, étages : tu changes tout à la souris."],
-  "2.79.0": ["🎨 Modifie tes images avec l’IA | Ajoute une image de ton PC et dis ce que tu veux changer."]
+  "2.156.0": [
+    "🎵 Morceau IA | Une vraie chanson avec les paroles et la voix, dont du rap, créée sur ton PC. Dans Studio, le nouveau nom de Prod.",
+    "🗺️ Plan | Des randonnées partout dans le monde, avec carte, relief et fichier GPS. Il trouve aussi les lacs de France et trace leur tour.",
+    "🌦️ Météo et trajets | « Il va pleuvoir ce week-end ? », « je suis à combien de temps de Strasbourg ? » : de vraies réponses, avec ta ville retenue.",
+    "🧭 Il comprend mieux | Plus besoin de la phrase exacte : « ce son me casse les oreilles » et il baisse le volume.",
+    "🔗 Mes appareils | Retrouve tes discussions et tes projets sur tes autres ordis, chiffrés.",
+    "🎹 Boucle et Trap froide | Pars d’une boucle ou de tes propres sons, et essaie un style plus sombre.",
+    "🌒 Une ouverture et une horloge à ton goût | Six animations de démarrage et quinze horloges, dans des réglages plus clairs.",
+    "🚗 Plus rapide et plus stable | Les voitures très détaillées ne bloquent plus l’appli, et les mises à jour sont bien plus légères.",
+    "« Signaler un problème » dans Réglages > Général",
+    "La sphère reste à 60 images par seconde",
+    "Un avis prudent pour la route quand il neige"
+  ],
+  "2.140.0": [
+    "🎚️ Tes propres sons dans Prod | Bouton « Mes sons » : ajoute tes kicks, 808, mélodies et boucles. Oryon devine à quoi chacun sert, trouve sa note, et le joue dans ta prod. Ils restent dans ta liste pour les prochaines."
+  ],
+  "2.139.0": [
+    "🎯 Que tes kills à toi | Le montage lit le nom du tueur : les kills d’un allié que tu regardes après ta mort sont écartés, et chaque extrait s’arrête avant le rapport de combat."
+  ],
+  "2.138.0": [
+    "🎯 Le montage de tes kills | Mets une partie de Valorant dans Montage et dis « que mes kills » : Oryon les trouve tout seul, met les transitions, un flash et un coup de zoom sur chaque kill, et cale tout sur la musique."
+  ],
+  "2.137.0": [
+    "🎤 Déplace tes voix de piste en piste | Dans « Morceau », glisse une voix vers le haut ou le bas : elle se colle à côté des autres. Le bouton « Ranger les voix » les regroupe d’un coup."
+  ],
+  "2.136.0": [
+    "🎬 Le montage tout seul | Dis « fais un montage dynamique avec une musique » : Oryon choisit les meilleurs moments, compose la musique et cale les coupes sur le rythme. Aussi : calme, épique, triste, joyeux, « de 15 secondes pour TikTok », « avec ma musique »."
+  ],
+  "2.135.0": [
+    "☁️ Cloud rap refait | Lent, aérien, étouffé : 808 tenue qui glisse, un seul clap par mesure, longues intros et ponts sans batterie. Deux nouveaux sons : Onde et Brume. Dis « fais une prod dans le style de PNL »."
+  ],
+  "2.134.0": [
+    "🎼 De plus belles mélodies | Oryon trouve une petite idée, la fait évoluer sur les accords, puis pose une vraie fin. Il en écrit plus de cent et garde la meilleure. Demande-lui « une mélodie plus triste », épique, douce, entraînante, plus simple…"
+  ],
+  "2.133.0": [
+    "🎻 De vrais instruments dans Prod | Piano à queue, violons, violoncelles, pizzicato, harpe, guitare, flûte, vibraphone, kalimba, claps et congas sont maintenant de vrais enregistrements. Tes anciennes prods en profitent aussi."
+  ],
+  "2.132.0": [
+    "🪩 Nouveau style Club sombre | Couplet presque sans kick, puis refrain sur les quatre temps, avec une 808 qui saute d’octave et une boucle nerveuse. Dis « fais une prod club sombre »."
+  ],
+  "2.131.0": [
+    "🌑 Trap sombre refaite | Plus lente, plus sombre, avec un clap qui rebondit et une 808 qu’on entend même sur de petites enceintes. L’ancienne version s’appelle maintenant « Trap lourde »."
+  ],
+  "2.130.0": [
+    "🔥 Des prods de rap d’aujourd’hui | Sept nouveaux styles : Trap sombre, Rage, Plugg, Jerk / Hoodtrap, Detroit, Jersey drill et New jazz, avec leurs propres sons et leur batterie. Choisis « Rap actuel » pour une surprise, ou dis « fais une prod de rap actuel »."
+  ],
+  "2.129.0": [
+    "⚖️ Carte graphique et mémoire vive | Oryon mesure comment chaque modèle se répartit sur ton PC et s’y adapte. La fenêtre Modèles te dit ce qui tient dans ta carte, ce qui sera partagé et ce qui est trop gros."
+  ],
+  "2.128.0": [
+    "📘 Des skills | Oryon a maintenant des habitudes de développeur, adaptées de celles de Matt Pocock. Tape / dans un message pour en choisir un, par exemple /questions. Crée les tiens ou importe-les de GitHub dans Réglages > Skills."
+  ],
+  "2.127.0": [
+    "🎤 Code à la voix | Dans Coder, clique sur le micro et parle : il écrit le code, puis te dit en deux phrases ce qu'il a fait. Dis « garde tout », « refuse », « enregistre » ou « arrête »."
+  ],
+  "2.124.0": [
+    "✨ Des prods bien meilleures | Mélodies triées sur quinze idées, refrains plus épais, vraies fins de parties, batterie moins robotique, son plus clair et plus fort. Tes anciennes prods : ouvre-les et clique sur « Améliorer »."
+  ],
+  "2.119.0": [
+    "🎙️ Une prod dans le style de ton rappeur | Dis « fais une prod dans le style de La Gui ». Oryon connaît les repères de plus de 170 artistes, cherche les autres sur internet, et retient ce que tu lui apprends."
+  ],
+  "2.116.0": [
+    "🎧 Oryon rejoue ce qu’il entend | Depuis un lien YouTube ou un fichier, il relève maintenant la vraie batterie, la vraie basse, les accords et le moment où tout rentre, puis il règle les volumes pareil. La mélodie reste la tienne."
+  ],
+  "2.115.0": [
+    "🔗 Une prod depuis un lien YouTube | Dans Prod, clique sur « Depuis un lien » ou colle le lien : Oryon écoute 40 secondes de la vidéo, trouve le style, le tempo, la tonalité, les accords et le rythme, puis te compose une prod neuve dans la même ambiance."
+  ],
+  "2.114.0": [
+    "🎤 Ta voix avec autotune | Une note de musique dans le menu ouvre Prod. Importe une prod en MP3 : son tempo et sa tonalité sont trouvés. Enregistre-toi dessus, puis choisis : autotune léger ou fort, rap, planant, grave, téléphone…"
+  ],
+  "2.113.0": [
+    "🎓 L’IA t’aide à faire ta prod | Dans Prod, pose n’importe quelle question ou dis ce que tu veux avec tes mots : « rends le refrain plus puissant ». Elle connaît ta prod, t’explique, et peut le faire à ta place."
+  ],
+  "2.112.0": [
+    "🎹 Un studio pour faire des prods | Dans Images > Prod : choisis un style et Oryon compose tout. Change la batterie, les notes, les instruments et le mixage, pose ta voix, puis exporte en WAV ou en MP3. « Fais une prod drill à 142 »."
+  ],
+  "2.111.0": [
+    "✨ Motion design dans le montage | Titres animés, compteurs, bouton « S’abonner », flèches, confettis, mouvements de caméra et transitions. Clique sur Motion, ou dis « anime tout »."
+  ],
+  "2.110.0": [
+    "🎬 Un vrai coin montage | Dans Images > Montage : coupe, assemble, ajoute du texte, de la musique, des filtres et des sous-titres automatiques, enlève les silences, puis exporte en MP4. Tu peux aussi tout demander en écrivant."
+  ],
+  "2.109.0": [
+    "🏠 Balade-toi dans ton plan | Envoie l’image d’un plan et dis « transforme ce plan en modèle 3D, je veux pouvoir m’y balader ». La maison se construit, meublée, et tu te retrouves dedans."
+  ],
+  "2.108.0": [
+    "📷 Une photo devient un plan 3D | Dans Images > Plan 3D, prends ou importe la photo d’un plan, d’une pièce, d’une maison ou d’un objet. Tu corriges ensuite à la souris ou en le disant."
+  ],
+  "2.107.0": [
+    "🔊 Des vidéos plus longues, avec le son | Jusqu’à 20 secondes, avec les bruits, l’ambiance et même des paroles : « fais une vidéo de 10 secondes avec du son d’un orage sur la mer ». Mets entre guillemets ce que quelqu’un doit dire."
+  ],
+  "2.106.0": [
+    "🎬 Crée des vidéos sur ton PC | « Fais une vidéo d’un renard dans la neige », ou anime une image. 3 ou 5 secondes, en paysage, portrait ou carré, enregistrées en MP4."
+  ],
+  "2.105.0": [
+    "🎵 Va où tu veux dans la musique | Une barre sous le titre, et un clic sur une ligne des paroles pour y aller. Les paroles sont aussi mieux calées avec Apple Music."
+  ],
+  "2.104.0": [
+    "🎨 Change presque tout, juste en le disant | « Mets l’horloge en rouge et plus grande », « mets le menu à gauche », « ajoute un bouton qui ouvre Discord », « mets la voix de Siwis ». Ça marche sans IA."
+  ],
+  "2.103.0": [
+    "🎛️ Modifie l’appli toi-même | « Change ça dans l’appli », puis clique sur un bouton : cache-le, change sa couleur, sa taille ou son texte. Tu vois avant de garder."
+  ],
+  "2.102.0": [
+    "🧪 Il joue à tes jeux avant de te les donner | Oryon lance le jeu, y joue plus d’une minute en accéléré, repère ce qui casse et essaie de le réparer tout seul."
+  ],
+  "2.101.0": [
+    "🖱️ Il se sert de ton navigateur | « Lance une vidéo de Squeezie », « clique sur le premier lien », « descends dans la page », « va sur l’onglet Gmail »."
+  ],
+  "2.100.0": [
+    "⚡ Des commandes pour ton bot Discord | /clear vide un salon, et aussi /question, /sondage, /lent, /version et /telecharger."
+  ],
+  "2.99.0": [
+    "💬 Ton bot Discord répond aux questions | On l’@ sur ton serveur, on pose sa question, et il répond avec ton modèle."
+  ],
+  "2.98.0": [
+    "✍️ L’aide partout | Sélectionne un texte n’importe où, Ctrl + Maj + O : il corrige, traduit, résume ou répond, et le remet à sa place."
+  ],
+  "2.97.0": [
+    "🔮 Une mini-sphère par-dessus tout | Alt + O : elle apparaît dans un coin, même sur un jeu en fenêtré, répond et s’en va."
+  ],
+  "2.96.0": [
+    "Il te dit bonjour par ton prénom à l’ouverture"
+  ],
+  "2.95.0": [
+    "🎮 Joue pendant qu’Oryon t’aide | Quand un jeu tourne, il laisse ta carte graphique et passe sur le processeur, tout seul."
+  ],
+  "2.94.0": [
+    "🚀 S’installe en un clic | « Tout installer » : Oryon télécharge tout seul ce qu’il faut pour ta carte graphique, et tu joues avec lui en attendant."
+  ],
+  "2.93.0": [
+    "🧠 Il apprend de ses erreurs de code | Chaque erreur corrigée est notée, et il la relit avant d’écrire le prochain programme."
+  ],
+  "2.92.0": [
+    "Ton bot Discord reste en ligne tant qu’Oryon est ouvert"
+  ],
+  "2.91.0": [
+    "📢 Un bot qui annonce tout seul | Tes nouveautés partent sur ton serveur, dans le salon que tu choisis."
+  ],
+  "2.90.0": [
+    "🏗️ Ton serveur Discord en une phrase | « Crée un serveur pour mon clan » : salons, rôles, règlement et photo, tout est prêt."
+  ],
+  "2.89.0": [
+    "Les mots s’allument pendant qu’Oryon parle"
+  ],
+  "2.87.0": [
+    "Plusieurs demandes d’un coup : « coupe la musique et lance YouTube »"
+  ],
+  "2.86.0": [
+    "« C’est où la Patagonie ? » : il te la montre sur le globe"
+  ],
+  "2.85.0": [
+    "🎮 Lance tes jeux à la voix | Epic, Steam, Riot, Ubisoft, GOG et Rockstar : « lance Rocket League »."
+  ],
+  "2.84.0": [
+    "Les sphères se personnalisent : couleurs, matière, taille, effets"
+  ],
+  "2.83.0": [
+    "Il connaît les rappeurs, les youtubeurs et les streamers"
+  ],
+  "2.81.0": [
+    "🔮 Fais apparaître ce que tu veux | « C’est quoi la Joconde ? » : elle apparaît, et Oryon t’en parle à voix haute."
+  ],
+  "2.80.0": [
+    "🏠 Dessine ta maison en 3D | Murs, meubles, fenêtres, étages : tu changes tout à la souris."
+  ],
+  "2.79.0": [
+    "🎨 Modifie tes images avec l’IA | Ajoute une image de ton PC et dis ce que tu veux changer."
+  ]
 }

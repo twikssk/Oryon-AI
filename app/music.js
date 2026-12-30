@@ -88,7 +88,7 @@ function start() {
   let buf = ''; c.stdout.setEncoding('utf8'); c.stdout.on('data', (d) => { buf += d; const l = buf.split('\n'); buf = l.pop(); for (const x of l) { let m; try { m = JSON.parse(x); } catch { continue; } if ('now' in m) seen(m.now); if (m.time) timed(m.time); if (m.raw && !String(m.raw.song).startsWith('|')) measured(m.raw); if ('done' in m) { if (m.at) soughtAt = m.at; waiting.shift()?.(m.done); } if (m.error) console.error('musique :', m.error); } });
   c.stdin.on('error', () => {}); c.on('error', (e) => console.error('musique :', e.message)); c.on('close', () => { if (helper === c) { helper = null; failed = Date.now(); waiting.splice(0).forEach((f) => f(false)); if (now) seen(null); } });
 }
-const OSA = !app.isPackaged && process.env.TWIKS_OSA || '/usr/bin/osascript'; let refused = ''; // dernière erreur de macOS, montrée dans Réglages, Musique
+const OSA = !app.isPackaged && process.env.TWIKS_OSA || '/usr/bin/osascript'; let refused = ''; // dernière erreur de macOS, montrée dans Réglages, Connexions, Musique
 const osa = (s, ...o) => new Promise((ok) => execFile(OSA, [...o, '-e', s], { timeout: 6000, maxBuffer: 1e6 }, (e, out, err) => { if (e) { refused = (String(err || e.message).trim().split('\n').pop() || '').slice(0, 200); console.error('musique :', refused); } ok(e ? null : out.trim()); }));
 const MACAPPS = ['Spotify', 'Music'];
 async function macOld() { // secours : Spotify et Musique, interrogés directement (macOS demande l'autorisation)
@@ -157,7 +157,7 @@ function connect(id) {
   });
 }
 async function spotify(method, url, body) {
-  if (!token || Date.now() > token.until) { const k = kept(); if (!k) throw new Error('Spotify n’est pas connecté.'); let t; try { t = await trade({ grant_type: 'refresh_token', refresh_token: k.refresh, client_id: k.id }); } catch (e) { if (e.status === 400) { fs.rmSync(keyFile, { force: true }); throw new Error('La connexion à Spotify a expiré. Reconnecte-le dans Réglages, Musique.'); } throw e; } token = { value: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }; if (t.refresh_token) keep({ id: k.id, refresh: t.refresh_token }); }
+  if (!token || Date.now() > token.until) { const k = kept(); if (!k) throw new Error('Spotify n’est pas connecté.'); let t; try { t = await trade({ grant_type: 'refresh_token', refresh_token: k.refresh, client_id: k.id }); } catch (e) { if (e.status === 400) { fs.rmSync(keyFile, { force: true }); throw new Error('La connexion à Spotify a expiré. Reconnecte-le dans Réglages, Connexions, Musique.'); } throw e; } token = { value: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }; if (t.refresh_token) keep({ id: k.id, refresh: t.refresh_token }); }
   const r = await fetch(SPOTIFY + url, { method, headers: { Authorization: `Bearer ${token.value}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(12000) });
   if (r.status === 401) token = null; if (r.status === 403) throw new Error('Spotify refuse : il faut un compte Premium.'); if (!r.ok) throw new Error(`Spotify a répondu ${r.status}.`); const t = await r.text(); try { return JSON.parse(t); } catch { return {}; }
 }

@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 let settings, chats, current = null, ready = false, busy = null;
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-let trash = []; const save = () => api.saveChats([...chats, ...trash]); // ce qui vient d'être supprimé reste récupérable quelques secondes
+let trash = []; const save = () => { globalThis.sync?.touche(); return api.saveChats([...chats, ...trash]); }; // ce qui vient d'être supprimé reste récupérable quelques secondes
 
 function applySettings() {
   $('appName').textContent = document.title = settings.name;
@@ -11,15 +11,14 @@ function applySettings() {
   document.documentElement.style.setProperty('--accent', a);
   document.documentElement.style.setProperty('--on-accent', lum > 135 ? '#101215' : '#ffffff');
   document.documentElement.style.setProperty('--warm', settings.warm);
-  orb.color(a, settings.warm); globalThis.spheres?.apply();
+  orb.color(a, settings.warm); globalThis.spheres?.apply(); globalThis.horloge?.apply();
   $('clock').hidden = !settings.clock;
   $('input').placeholder = 'ou écris ici';
 }
 // Horloge : une mise à jour par seconde, calée sur le changement de seconde.
 function tick() {
   const d = new Date();
-  $('clock').firstChild.textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  $('clock').lastChild.textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  globalThis.horloge?.tick(d);
   setTimeout(tick, 1000 - d.getMilliseconds());
 }
 const netModel = (id) => /^(?:openrouter|gemini|groq)\//.test(id), online = () => netModel(settings.model);
@@ -197,7 +196,7 @@ async function plugTalk(text, o, spoken) {
   if (busy) return ''; if (!current || current.id === 'demo') { current = { id: crypto.randomUUID(), title: text.slice(0, 60), messages: [], ...projects.born() }; chats.unshift(current); }
   const chat = current, reply = { role: 'assistant', content: '', note: `${o.name}…` }; chat.messages.push({ role: 'user', content: text, at: Date.now() }, reply); drawAll(); const r = await plugins.run(o);
   if (r?.ask) { chat.messages.splice(-2); if (!chat.messages.length) { chats = chats.filter((c) => c !== chat); current = null; } if (!canSend()) return 'Le modèle n’est pas encore prêt.'; if (spoken) { const rd = talk.reader(); await sendMessage(r.ask, { spoken: true, onText: rd.push }); await rd.end(); return ''; } await sendMessage(r.ask); return ''; }
-  reply.content = String(r); reply.note = ''; reply.meta = `Raccourci ${o.name}`; if (current === chat) { const n = $('messages').lastElementChild; if (n) fillBot(n, reply); $('messages').scrollTop = $('messages').scrollHeight; } save(); return reply.content;
+  reply.content = String(r); reply.note = ''; reply.meta = o.meta || `Raccourci ${o.name}`; if (current === chat) { const n = $('messages').lastElementChild; if (n) fillBot(n, reply); $('messages').scrollTop = $('messages').scrollHeight; } save(); return reply.content;
 }
 // « transforme ce plan en modèle 3D, je veux m'y balader », avec une image jointe ou envoyée juste avant : ça se passe dans Plan 3D
 let moving = false;
@@ -254,7 +253,7 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
   const speech = tongue.plan(current, text, heard);
   talk.speakIn(speech.now || heard, speech.once);
   let o = !images.length && scene.order(text); if (o?.alone && (o.any?.about || (o.seek && o.ask))) o = null; /* déjà cherché, rien trouvé : le modèle répond */ const shown = blind ? `Impossible de voir l’écran : ${blind} Dis-le simplement, sans inventer ce qu’il affiche.` : o && scene.note(o); if (o) scene.run(text);
-  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, formal: history.slice(-7, -1).some((m) => m.role === 'assistant' && /\b(?:vous|votre|vos)\b/i.test(m.content)), shown: [shown, globalThis.invoque?.facts(own.id)].filter(Boolean).join(' ') });
+  history.at(-1).content = (text || LOOK) + notes(speech, { spoken, heard, cut, formal: history.slice(-7, -1).some((m) => m.role === 'assistant' && /\b(?:vous|votre|vos)\b/i.test(m.content)), shown: [shown, globalThis.invoque?.facts(own.id), globalThis.meteo?.facts()].filter(Boolean).join(' ') });
   const reply = { role: 'assistant', content: '', note: 'Réflexion…' };
   current.messages.push(reply);
   if (!spoken) $('input').value = '';
@@ -292,7 +291,7 @@ async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
     }
     if (list.length) { const k = await api.code('make', { files: list, group: creer.slug(want) }); if (k.ok) reply.made = { ...k.ok, dir: 'Documents\\Oryon', ...(list.next && { next: list.next }) }; else reply.error = `Le fichier n’a pas pu être créé : ${k.error}`; }
   }
-  busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus();
+  busy = null; if (!onText) orb.set({ mode: 'idle' }); paint(); refresh(); save(); $('input').focus(); if (reply.content && !reply.error && !reply.made) globalThis.distance?.verifie(reply.content).then((x) => { if (!x) return; reply.content += '\n\n' + x; paint(); save(); }).catch(() => {});
   if (agent.moved && !spoken && current === own && !reply.error) { current = null; drawAll(); const h = $('hint'), t = reply.content.slice(0, 220); h.textContent = t; setTimeout(() => { if (h.textContent === t) h.textContent = ''; }, 7000); } // on laisse voir ce qu'il vient d'afficher ; la discussion reste dans la liste
   return reply.content;
 }
@@ -317,7 +316,7 @@ $('goList').onclick = (e) => { e.stopPropagation(); drawer(!document.body.classL
 $('dClose').onclick = () => drawer(false);
 $('goNew').onclick = () => $('new').click();
 $('goModels').onclick = () => picker.open();
-$('goProjects').onclick = () => { drawer(false); projects.show(); };
+$('goRando').onclick = () => { drawer(false); rando.show(); }; $('goProjects').onclick = () => { drawer(false); projects.show(); };
 $('composer').before(projects.tag); skills.slash($('input'));
 $('goSettings').onclick = () => $('openSettings').click();
 addEventListener('click', (e) => { const path = e.composedPath(); if (!path.includes(document.querySelector('aside')) && !path.includes($('menu'))) drawer(false); });
@@ -338,9 +337,10 @@ if (/^https:\/\//.test(EDITION.don || '')) { $('donRow').hidden = false; $('donG
 if (EDITION.public) { $('uKey').closest('.row').hidden = true; $('sVoiceFr').querySelector('[value="tom-medium"]')?.remove(); }
 // Rubriques des réglages : clic, ou flèches du clavier
 const setTabs = [...document.querySelectorAll('#settings [role=tab]')];
-function setTab(t) { if (t.id === 'tab-more') drawEco(); if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-o1') { oryon1.draw($('o1List')); exam.draw($('o1Exam')); veille.draw($('o1Nuit')); } if (t.id === 'tab-skills') skills.draw($('skList')); if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
-setTabs.forEach((b, i) => { b.onclick = () => setTab(b); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = setTabs[(i + d + setTabs.length) % setTabs.length]; setTab(n); n.focus(); }; });
-$('sCancel').onclick = () => $('settings').close();
+const DANS = { 'tab-skills': 'tab-plug', 'tab-pc': 'tab-app', 'tab-o1': 'tab-more' }; // une page rangée dans une autre rubrique
+function setTab(t) { if (t.id === 'tab-more') drawEco(); if (t.id === 'tab-pc') pc.draw($('pcList')); if (t.id === 'tab-o1') { oryon1.draw($('o1List')); exam.draw($('o1Exam')); veille.draw($('o1Nuit')); } if (t.id === 'tab-app') sync.draw($('appList')); if (t.id === 'tab-skills') skills.draw($('skList')); if (t.id === 'tab-plug') { connectors.draw($('conList')); plugins.draw($('plugList')); } for (const b of setTabs) { const on = b === t; b.classList.toggle('ici', b.id === DANS[t.id]); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; } $('setMain').scrollTop = 0; $('sMsg').textContent = ''; }
+setTabs.forEach((b) => { b.onclick = () => setTab(b); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const l = setTabs.filter((x) => !x.hidden && x.isConnected), n = l[(l.indexOf(b) + d + l.length) % l.length]; setTab(n); n.focus(); }; });
+$('sClose').onclick = () => $('settings').close(); for (const b of document.querySelectorAll('#settings [data-vers]')) b.onclick = () => setTab($(b.dataset.vers)); if (EDITION.public) document.querySelector('#settings [data-vers=tab-o1]')?.remove();
 $('persona').onclick = () => api.openPersona();
 // ---------- mémoire ----------
 let clearing = null;
@@ -361,15 +361,18 @@ async function drawEco() {
   $('gpuNow').textContent = s.loaded.length ? s.loaded.map((m) => (m.vram && m.size - m.vram > m.size * 0.03 ? `${picker.label(m.name)} : ${Math.round(m.vram / m.size * 100)} % sur ta carte graphique (${go(m.vram)}), ${100 - Math.round(m.vram / m.size * 100)} % en mémoire vive (${go(m.size - m.vram)}).` : m.vram ? `${picker.label(m.name)} tient en entier dans ta carte graphique (${go(m.vram)}).` : `${picker.label(m.name)} tourne sur ton processeur, avec ${go(m.size)} de mémoire vive.`)).join(' ') : 'Rien en ce moment : ta carte graphique est libre.';
   const p = await api.partage('voir', []).catch(() => null); if (!p) return; $('gpuPc').textContent = [p.pc.mac ? `Ton Mac a ${p.pc.ram} Go, partagés entre le processeur et la carte.` : `${p.pc.gpu ? `Ta carte a ${p.pc.gpu} Go` : 'Je ne trouve pas la taille de ta carte'}, ton PC ${p.pc.ram} Go de mémoire vive.`, !p.pc.mac && 'Oryon mesure chaque modèle après sa première réponse et règle sa mémoire de travail pour en garder le plus possible sur la carte.', p.old && 'Ton Ollama est ancien : mets-le à jour, les versions 0.30 et plus répartissent mieux les gros modèles.'].filter(Boolean).join(' ');
 }
+$('sSignale').onclick = () => { $('settings').close(); signale.ouvre(() => api.journal()); };
 $('gpuMode').onchange = async () => { settings = (await api.saveSettings({ gpu: $('gpuMode').value })).settings; setTimeout(drawEco, 900); };
 $('gpuRedo').onclick = async () => { await api.partage('refaire'); $('sMsg').textContent = 'C’est noté : la répartition sera mesurée de nouveau aux prochaines réponses.'; setTimeout(drawEco, 900); };
 $('gpu').onclick = async () => { setTimeout(drawEco, 900); $('sMsg').textContent = (await api.freeGpu()) ? 'Carte graphique libérée. Le modèle se rechargera au prochain message.' : 'Ollama ne répond pas.'; };
-$('settingsForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const r = await api.saveSettings({ user: $('sUser').value.replace(/\s+/g, ' ').trim(), name: $('sName').value.trim() || 'Oryon AI', accent: $('sAccent').value, shortcut: $('sShortcut').value.trim(), mini: $('sMini').value.trim(), aide: $('sAide').value.trim(), miniEar: $('sMiniEar').checked, miniCoin: $('sMiniCoin').value, autostart: $('sAuto').checked, voice: +$('sVoice').value, voiceFr: $('sVoiceFr').value, lang: $('sLang').value, readAloud: $('sRead').checked, clock: $('sClock').checked, warm: $('sWarm').value, titles: $('sTitles').checked, barge: $('sBarge').checked, web: $('sWeb').checked, think: $('sThink').checked, mic: $('sMic').value, wake: $('sWake').checked, memory: $('sMemory').checked });
-  const newMic = r.settings.mic !== settings.mic; settings = r.settings; if (newMic) talk.remic(); applySettings(); drawAll(); talk.standby();
-  if (r.warning) { $('sShortcut').value = settings.shortcut; $('sMini').value = settings.mini; $('sAide').value = settings.aide; $('sMsg').textContent = r.warning; } else $('settings').close();
-};
+// Chaque réglage s'enregistre dès qu'on le change
+const REGLAGES = { sUser: ['user', (e) => e.value.replace(/\s+/g, ' ').trim()], sName: ['name', (e) => e.value.trim() || 'Oryon AI'], sAccent: ['accent'], sWarm: ['warm'], sShortcut: ['shortcut', (e) => e.value.trim()], sMini: ['mini', (e) => e.value.trim()], sAide: ['aide', (e) => e.value.trim()], sMiniEar: ['miniEar'], sMiniCoin: ['miniCoin'], sAuto: ['autostart'], sVoice: ['voice', (e) => +e.value], sVoiceFr: ['voiceFr'], sLang: ['lang'], sRead: ['readAloud'], sClock: ['clock'], sTitles: ['titles'], sBarge: ['barge'], sWeb: ['web'], sThink: ['think'], sMic: ['mic'], sWake: ['wake'], sMemory: ['memory'] };
+let msgFin = 0; const dit = (t, bad) => { clearTimeout(msgFin); $('sMsg').textContent = t; $('sMsg').classList.toggle('bad', !!bad); if (t && !bad) msgFin = setTimeout(() => { $('sMsg').textContent = ''; }, 1600); };
+async function regler(e) {
+  const r0 = REGLAGES[e.id]; if (!r0) return; const [k, f] = r0, v = f ? f(e) : e.type === 'checkbox' ? e.checked : e.value; if (settings[k] === v || (v === false && settings[k] == null)) return;
+  try { const r = await api.saveSettings({ [k]: v }); settings = r.settings; applySettings(); if (k === 'mic') talk.remic(); if (k === 'name' || k === 'user') drawAll(); if (['mic', 'wake', 'barge', 'lang'].includes(k)) talk.standby(); if (k === 'name') e.value = settings.name; if (r.warning) { e.value = settings[k]; dit(r.warning, true); } else dit('Enregistré'); } catch (x) { console.error('réglage', x); dit('Ce réglage n’a pas pu être enregistré.', true); }
+}
+$('settingsForm').addEventListener('change', (e) => regler(e.target)); $('settingsForm').onsubmit = (e) => { e.preventDefault(); if (REGLAGES[document.activeElement?.id]) regler(document.activeElement); }; $('settings').addEventListener('close', () => { for (const id of ['sUser', 'sName', 'sShortcut', 'sMini', 'sAide']) regler($(id)); }); $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) $('settings').close(); });
 function showUpdate(u) {
   $('updateNow').hidden = u.state !== 'ready'; $('tab-maj').classList.toggle('dot', u.state === 'ready');
   $('uVersion').textContent = u.version; $('uText').textContent = u.text;
@@ -395,5 +398,5 @@ api.onStatus(setStatus);
   settings = s.settings; chats = s.chats;
   if (s.mac) { document.body.classList.add('mac'); $('autoText').textContent = 'Lancer à l’ouverture de session'; }
   await projects.use({ load: () => api.projects('load'), save: (l) => api.projects('save', l), chats: () => chats, current: () => current, title: titleOf, at: lastAt, keep: () => save(), busy: () => !!busy, refresh: drawList, pdf: (b) => api.projects('pdf', new Uint8Array(b)), open: (c) => { current = c; drawAll(); }, fresh: () => { $('new').click(); } });
-  trade.mount(); applySettings(); tick(); drawAll(); setStatus(s.status); showVoices(s.voices); showUpdate(await api.update()); $('input').focus();
+  trade.mount(); applySettings(); tick(); drawAll(); setStatus(s.status); showVoices(s.voices); showUpdate(await api.update()); $('input').focus(); sync.start();
 })();

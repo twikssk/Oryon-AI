@@ -68,7 +68,7 @@ const city = (() => {
 
   function orbit(t) { // la caméra tourne doucement autour, jusqu'à ce qu'on prenne la main
     if (!turn || !map) return; requestAnimationFrame(orbit);
-    const dt = Math.min(100, t - last); if (dt < (document.hasFocus() ? 15 : 60)) return; last = t;
+    const dt = Math.min(100, t - last); if (dt < 15) return; last = t;
     if (!document.hidden && !map.isEasing()) map.setBearing(map.getBearing() + dt * 0.0028);
   }
   const calm = () => { turn = false; };

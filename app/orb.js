@@ -603,14 +603,14 @@ void main(){
     }
     gl.disable(gl.BLEND);
   }
-  // Fluide quand il se passe quelque chose, économe au repos, à l'arrêt quand la fenêtre est cachée.
-  let last = 0, lost = false; const cover = document.getElementById('big'); // la vue musique cache tout : on lui laisse la carte graphique
+  // 60 images par seconde, même au repos ou quand une autre fenêtre est active ; à l'arrêt seulement quand on ne la voit plus.
+  let last = 0, due = 0, lost = false; const cover = document.getElementById('big'); // la vue musique cache tout : on lui laisse la carte graphique
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   cv.addEventListener('webglcontextrestored', () => location.reload());
   requestAnimationFrame(function loop(now) {
     requestAnimationFrame(loop); if (lost || asleep || globalThis.bourse?.open) return;
     const quiet = !trip && mode === 'idle' && (job ? Math.abs(spot.r - job.r) < 1 : Math.abs(dim - dimTo) < 0.01) && !((sys || sysTo) && moving()) && !((ride.car || ride.next) && (ride.car !== ride.next || ride.show < 1 || ride.door !== ride.doorTo || ride.rest > 3 || ride.roll > 0.5)) && cur[4] < 0.02;
-    if (now - last < (cover.open ? 1000 : !quiet ? 15 : calm.matches ? 1000 : document.hasFocus() ? 31 : globalThis.saving?.cpu ? 500 : 80)) return;
+    const pace = cover.open || (quiet && calm.matches) ? 1000 : 1000 / 60; if (now < Math.min(due, last + pace) - 2) return; due = Math.max(due + pace, now); // rendez-vous réguliers : 60 aussi sur un écran 144 Hz
     draw(Math.min(0.08, (now - last) / 1000)); last = now;
   });
   return api;

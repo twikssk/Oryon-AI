@@ -65,7 +65,7 @@ async function token(id, force) { // renouvelé tout seul, une seule fois même 
   const l = all().links[id], c = by(id); if (!l?.access) throw new Error(`${c.name} n’est pas connecté.`); if (!force && Date.now() < l.until) return l.access; if (!l.refresh) throw lost(id);
   if (!renewing.has(id)) renewing.set(id, trade({ ...l.plan, client: l.plan.client || (['slack', 'microsoft'].includes(c.keys) ? { id: all().keys[c.keys].id } : all().keys[c.keys]) }, { grant_type: 'refresh_token', refresh_token: l.refresh }).then((t) => { Object.assign(l, t, { refresh: t.refresh || l.refresh }); keep(); return l.access; }, (e) => { if (e.status >= 400 && e.status < 500) throw lost(id); throw e; }).finally(() => renewing.delete(id))); return renewing.get(id);
 }
-function lost(id) { delete all().links[id]; keep(); sessions.delete(id); return new Error(`La connexion à ${by(id).name} a expiré. Reconnecte-le dans Réglages > Plugins.`); }
+function lost(id) { delete all().links[id]; keep(); sessions.delete(id); return new Error(`La connexion à ${by(id).name} a expiré. Reconnecte-le dans Réglages > Connexions.`); }
 // ---------- protocole MCP ----------
 const sessions = new Map(); let seq = 0;
 async function rpc(id, method, params, s, retry = true) {
