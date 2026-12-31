@@ -68,7 +68,7 @@ globalThis.ouie = (() => {
     const n = flat(text), now = Date.now(); if (!n) return { text };
     if (pending) { const p = pending; pending = null; if (now - p.at < 60000) { if (YES.test(n)) { learned[p.n] = p.cmd; keep(); teach(p.cmd, p.n); last = { n: p.n, at: now }; return { text: p.cmd, guess: p.cmd }; } if (NO.test(n) && n.split(' ').length <= 4) return { say: 'D’accord. Redis-le-moi autrement ?' }; } }
     if (last && now - last.at < 60000 && WRONG.test(n)) { delete learned[last.n]; learned['!' + last.n] = 1; keep(); last = null; return { say: 'Pardon, j’ai mal compris. Je l’oublie. Redis-le-moi ?' }; }
-    const seen = scene.order(text); if (seen?.alone && seen.any?.q && !seen.any.about && !learned['!' + n]) { // « entre-moi Saturne » : avant d'aller chercher un objet inconnu, une commande qui sonne vraiment pareil
+    if (globalThis.parler?.libre(text)) return { text }; const seen = scene.order(text); if (seen?.alone && seen.any?.q && !seen.any.about && !learned['!' + n]) { // « entre-moi Saturne » : avant d'aller chercher un objet inconnu, une commande qui sonne vraiment pareil
       const c = learned[n] ? { cmd: learned[n], d: 0, sure: true } : closest(text); if (c?.sure && c.d <= 0.17 && !scene.order(c.cmd)?.any) { last = { n, at: now }; return { text: c.cmd, guess: c.cmd }; }
     }
     if (seen?.alone) return { text }; const said = learned[n]; if (said && scene.order(said)?.alone) { last = { n, at: now }; return { text: said, guess: said }; }

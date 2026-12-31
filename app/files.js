@@ -46,7 +46,7 @@ async function write({ path: rel, text, enc, bom, crlf, mtime, force }) {
   const p = await safe(rel), now = (await fs.stat(p).catch(() => null))?.mtimeMs;
   if (!force && mtime && now && now !== mtime) return { conflict: true };
   if (enc === 'latin1' && /[^\u0000-\u00ff]/.test(text)) enc = 'utf8'; // caractère impossible dans l'ancien encodage
-  await fs.writeFile(p, (bom ? '\ufeff' : '') + (crlf ? text.replace(/\n/g, '\r\n') : text), enc || 'utf8');
+  await fs.writeFile(p, (bom ? '\ufeff' : '') + (crlf ? text.replace(/\n/g, '\r\n') : text), enc || 'utf8'); await require('./troisd').lay(p, text).catch((e) => console.warn('three', e.message));
   return { mtime: (await fs.stat(p)).mtimeMs, enc };
 }
 async function create(rel, text = '') {
@@ -86,10 +86,20 @@ async function make(home, items, group) {
   for (const { parts, text } of list) {
     let rel = [...(sub ? [sub] : []), ...parts].join('/'); const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); await fs.mkdir(path.dirname(within(dir, rel)), { recursive: true });
     const up = await fs.realpath(path.dirname(within(dir, rel))); if (up !== dir && !up.startsWith(dir + path.sep)) throw new Error('Chemin hors du dossier.');
-    for (let i = 1; ; i++) { if (i > 1) rel = `${stem}-${i}${ext}`; try { await fs.writeFile(within(dir, rel), text, { flag: 'wx' }); break; } catch (e) { if (e.code !== 'EEXIST' || i > 500) throw e; } }
+    for (let i = 1; ; i++) { if (i > 1) rel = `${stem}-${i}${ext}`; try { await fs.writeFile(within(dir, rel), text, { flag: 'wx' }); await require('./troisd').lay(within(dir, rel), text); break; } catch (e) { if (e.code !== 'EEXIST' || i > 500) throw e; } }
     out.push(rel);
   }
   return { root: dir, dir: path.basename(dir), files: out };
 }
-async function openMade(dir, rel, launch) { const p = await fs.realpath(within(dir, rel)); within(await fs.realpath(dir), path.relative(await fs.realpath(dir), p)); if (!launch) { shell.showItemInFolder(p); return {}; } if (!/\.html?$/i.test(p)) throw new Error('Seules les pages web s’ouvrent d’ici.'); const e = await shell.openPath(p); if (e) throw new Error('Impossible d’ouvrir la page.'); return {}; }
-module.exports = { setRoot, pick, handle, make, openMade };
+async function openMade(dir, rel, launch) { const p = await fs.realpath(within(dir, rel)); within(await fs.realpath(dir), path.relative(await fs.realpath(dir), p)); if (!launch) { shell.showItemInFolder(p); return {}; } if (!/\.html?$/i.test(p)) throw new Error('Seules les pages web s’ouvrent d’ici.'); await require('./troisd').lay(p).catch((x) => console.warn('three', x.message)); const e = await shell.openPath(p); if (e) throw new Error('Impossible d’ouvrir la page.'); return {}; }
+// Un jeu à envoyer : la page avec tout ce qu'elle utilise dedans, dans un seul fichier « …-a-envoyer.html »
+async function seul(dir, rel) {
+  const p = await fs.realpath(within(dir, rel)), base = path.dirname(p); within(await fs.realpath(dir), path.relative(await fs.realpath(dir), p)); if (!/\.html?$/i.test(p)) throw new Error('Seules les pages web se partagent d’ici.'); let t = await fs.readFile(p, 'utf8'), total = 0; await require('./troisd').lay(p, t).catch(() => {}); const manque = [];
+  const lis = async (u) => { const n = decodeURIComponent(u.split(/[?#]/)[0]).replace(/^\.\//, ''); if (!n || /^(?:[a-z]+:|\/|\\)/i.test(n)) return null; try { const f = await fs.realpath(within(base, n)); if (path.relative(base, f).startsWith('..')) return null; const b = await fs.readFile(f); if ((total += b.length) > 120e6) throw new Error('Ce jeu est trop lourd pour tenir dans un seul fichier.'); return b; } catch (e) { if (/trop lourd/.test(e.message)) throw e; manque.push(n); return null; } };
+  const swap = async (r, f) => { const l = [...t.matchAll(r)]; let out = '', at = 0; for (const m of l) { const n = await f(m); out += t.slice(at, m.index) + (n ?? m[0]); at = m.index + m[0].length; } t = out + t.slice(at); };
+  await swap(/<script\b([^>]*?)\s+src\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script\s*>/gi, async (m) => { const b = await lis(m[2]); return b && `<script${m[1]}${m[3]}>${b.toString('utf8').replace(/<\/script/gi, '<\\/script')}</script>`; });
+  await swap(/<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*>/gi, async (m) => { const h = m[0].match(/href\s*=\s*["']([^"']+)["']/i), b = h && await lis(h[1]); return b && `<style>${b.toString('utf8')}</style>`; });
+  await swap(/(<(?:img|source|audio|video)\b[^>]*\ssrc\s*=\s*["'])([^"']+)(["'])/gi, async (m) => { const b = await lis(m[2]), k = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4: 'video/mp4' }[m[2].split('.').pop().toLowerCase()]; return b && k && `${m[1]}data:${k};base64,${b.toString('base64')}${m[3]}`; });
+  const to = path.join(base, path.basename(p).replace(/(?:-a-envoyer)?\.html?$/i, '') + '-a-envoyer.html'); await fs.writeFile(to, t); shell.showItemInFolder(to); return { nom: path.basename(to), mo: Math.max(0.1, Math.round(Buffer.byteLength(t) / 1e5) / 10), manque: manque.slice(0, 5), modeles: /O3D_MODELES \|\|=/.test(t) && /\/\* .*licence/.test(t) };
+}
+module.exports = { seul, setRoot, pick, handle, make, openMade };

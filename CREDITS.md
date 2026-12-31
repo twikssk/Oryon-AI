@@ -31,7 +31,7 @@ Code source de sherpa-onnx 1.13.8 : <https://github.com/k2-fsa/sherpa-onnx/tree/
 - Frontières : [Natural Earth](https://www.naturalearthdata.com/) (domaine public). Villes : [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 - Villes en 3D : [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap](https://www.openstreetmap.org/copyright).
 - Recherche des villages : [Open-Meteo](https://open-meteo.com/), données [GeoNames](https://www.geonames.org/) (CC BY 4.0).
-- Plans 3D : [three.js](https://github.com/mrdoob/three.js) (MIT).
+- Plans et jeux 3D : [three.js](https://github.com/mrdoob/three.js) (MIT).
 - Graphiques de trading : module officiel de [TradingView](https://www.tradingview.com/), affiché en ligne.
 - Prix et bougies lus par l’IA : données publiques de Binance, Yahoo Finance et Swissquote.
 - Graphique avec TP et SL : [Lightweight Charts™](https://www.tradingview.com/), de TradingView, Copyright (c) 2025 TradingView, Inc., licence Apache 2.0.

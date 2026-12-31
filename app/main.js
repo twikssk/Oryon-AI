@@ -224,10 +224,10 @@ ipcMain.handle('code', async (_e, action, ...args) => {
     await rootReady; const to = String(args[0] || ''); if (![settings.codeRoot, ...(settings.codeRoots || [])].includes(to)) return { error: 'Ouvre d’abord ce dossier avec « Changer de dossier ».' };
     const old = (await files.handle('info')).ok?.root, r = await files.setRoot(to); if (r) return { ok: keep(r) }; await files.setRoot(old); return { error: 'Le dossier de cette session n’existe plus ou a été déplacé.' };
   }
-  if (['make', 'show', 'launch'].includes(action)) { // les fichiers qu'Oryon écrit : dans un dossier déjà choisi, sinon dans Documents/Oryon
+  if (['make', 'show', 'launch', 'seul'].includes(action)) { // les fichiers qu'Oryon écrit : dans un dossier déjà choisi, sinon dans Documents/Oryon
     const v = args[0] || {}, home = path.join(app.getPath('documents'), 'Oryon'), real = (p) => { try { return fs.realpathSync(p); } catch { return p; } }, may = [settings.codeRoot, ...(settings.codeRoots || []), home].filter(Boolean).map(real), root = v.root ? real(String(v.root)) : home;
     if (v.root && !may.includes(root)) return { error: 'Ouvre d’abord ce dossier avec « Changer de dossier ».' };
-    try { if (action !== 'make') return { ok: await files.openMade(root, v.path, action === 'launch') }; if (!Array.isArray(v.files)) return { error: 'Rien à créer.' }; const r = await files.make(root, v.files, v.group); settings.codeRoots = [...new Set([...(settings.codeRoots || []), r.root])].slice(0, 60); writeJson('settings.json', settings); return { ok: r }; } catch (e) { console.error('créer', e.message); return { error: { ENOENT: 'Fichier introuvable : il a été déplacé ou supprimé.', EACCES: 'Windows refuse l’accès à ce dossier.', EPERM: 'Windows refuse l’accès à ce dossier.', ENOSPC: 'Le disque est plein.' }[e.code] || e.message }; }
+    try { if (action === 'seul') return { ok: await files.seul(root, String(v.path)) }; if (action !== 'make') return { ok: await files.openMade(root, v.path, action === 'launch') }; if (!Array.isArray(v.files)) return { error: 'Rien à créer.' }; const r = await files.make(root, v.files, v.group); settings.codeRoots = [...new Set([...(settings.codeRoots || []), r.root])].slice(0, 60); writeJson('settings.json', settings); return { ok: r }; } catch (e) { console.error('créer', e.message); return { error: { ENOENT: 'Fichier introuvable : il a été déplacé ou supprimé.', EACCES: 'Windows refuse l’accès à ce dossier.', EPERM: 'Windows refuse l’accès à ce dossier.', ENOSPC: 'Le disque est plein.' }[e.code] || e.message }; }
   }
   if (action === 'sessions') { // une copie de secours à chaque ouverture : un fichier abîmé ne doit pas effacer les sessions
     const l = readJson('sessions-code.json', null); if (Array.isArray(l)) { if (l.length) writeJson('sessions-code.secours.json', l); return l; } const old = readJson('sessions-code.secours.json', []); return Array.isArray(old) ? old : [];
@@ -261,7 +261,7 @@ async function whole(q, got, r) {
 }
 // ---------- tester le code d'une réponse, dans la bulle isolée ----------
 const lecons = require('./lecons')({ read: readJson, write: writeJson }); ipcMain.handle('lecons', (_e, action, v) => { if (['set', 'add', 'remove', 'clear'].includes(action)) lecons[action](v); return lecons.list(); }); // ce qu'il apprend de ses erreurs de code
-const cours = require('./cours'), agir = require('./agir'), navi = require('./navigateur'), bulle = require('./bulle'), essai = require('./essai');
+const cours = require('./cours'), agir = require('./agir'), navi = require('./navigateur'), bulle = require('./bulle'), essai = require('./essai'), troisd = require('./troisd');
 const GOOD = 'Tu es un bon programmeur. Réponds en français et tutoie la personne. Donne toujours le code en entier, dans un seul bloc.';
 async function tell(model, messages, system, signal, think) { let t = ''; const p = { model, messages, name: settings.name, code: system || GOOD, signal, onText: (x) => { t += x; } }; await (models.online(model) ? models.chat(p) : models.quick({ ...p, think })); return t.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
 // Vérifie le code avant de l'enregistrer, et le fait corriger s'il y a des erreurs
@@ -270,7 +270,7 @@ ipcMain.handle('soin', async (_e, { id, model, question, files, exist, priv, old
   try {
     const l = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.name === 'string' && typeof f.text === 'string' && f.text.length < 600000).slice(0, 12); if (!l.length) return { state: 'non' }; if (only) { step('Je lance ton fichier pour voir…'); const r = await require('./verif').check(l, { exist: (Array.isArray(exist) ? exist : []).map(String).slice(0, 3000), bulle }); return { state: 'vu', tried: r.tried, errors: r.errors.slice(0, 6), text: r.errors.slice(0, 6).map(require('./verif').say).join('\n') }; } let list = null, used = '';
     const say = async (messages, other) => { list ||= model === 'auto' ? await route({ words: String(question), code: true, secret: !!priv }) : [model]; if (other && list.length > 1) list.push(list.shift()); // bloqué deux fois : un autre modèle essaie
-      let e = new Error('aucun modèle'); for (const m of [...list]) { try { used = m; return await tell(m, messages, GOOD + lecons.tips(messages[0].content, { net: models.online(m), room: 700 }), ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
+      let e = new Error('aucun modèle'); for (const m of [...list]) { try { used = m; return await tell(m, messages, GOOD + lecons.tips(messages[0].content, { net: models.online(m), room: 700 }) + troisd.guide(messages), ctrl.signal, settings.think !== false); } catch (x) { if (ctrl.signal.aborted) throw x; e = x; list.length > 1 && list.splice(list.indexOf(m), 1); } } throw e; };
     const { solved, ...r } = await require('./soin').heal({ files: l, question: String(question || ''), exist: (Array.isArray(exist) ? exist : []).map(String).slice(0, 3000), old: typeof old === 'string' && old.trim() ? old : null }, { say, step, bulle, signal: ctrl.signal }); const learned = solved?.length ? lecons.healed(solved, question, models.online(used) && !old && !priv) : 0; return { ...r, ...(learned && { learned }) };
   } catch (e) { console.error('soin', e); return { state: 'non' }; } finally { requests.delete(id); }
 });
@@ -342,7 +342,7 @@ async function reply({ id, model, messages, spoken, typed, code, chat, project, 
   if (pictured && seeing.ok === false) { requests.delete(id); return { ok: false, blind: true, error: seeing.text }; }
   if (seeing?.by && pictured) model = seeing.by; // ce modèle gratuit ne voit pas les images : celui qui les voit prend ce message
   messages = pics.attach(messages, seeing && seeing.ok !== false && !(seeing.by && !pictured));
-  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code: code || skill === 'questions', last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {}, sk = skills.pick({ id: skill, said: said || typed || spoken || messages.at(-1).content, code: !!(code || coding), net: online }), tips = coding || code ? lecons.tips(messages.slice(-5).map((m) => m.content).join('\n'), { net: online }) + sk.text : '', facts = coding || code ? mem.facts : (mem.facts + sk.text).trim(), named = sk.names.length && { skills: sk.names };
+  const lastSaid = messages.filter((m) => m.role === 'assistant').at(-1)?.content, coding = !spoken && (code || !pictured) && strong.kind(typed || messages.at(-1).content, { code: code || skill === 'questions', last: lastSaid, before: messages.filter((m) => m.role === 'user').at(-2)?.content }) === 'code', info = {}, sk = skills.pick({ id: skill, said: said || typed || spoken || messages.at(-1).content, code: !!(code || coding), net: online }), tips = coding || code ? lecons.tips(messages.slice(-5).map((m) => m.content).join('\n'), { net: online }) + sk.text + troisd.guide(messages) : '', facts = coding || code ? mem.facts : (mem.facts + sk.text).trim(), named = sk.names.length && { skills: sk.names };
   const direct = async (rules) => {
     const think = coding && !rules && settings.think !== false; // pour du code, il réfléchit d'abord
     if (think) send('tool', 'think');
@@ -511,7 +511,7 @@ ipcMain.handle('saveSettings', (_e, next) => {
 ipcMain.handle('update', async (_e, action, value) => {
   if (action === 'key') { await update.setKey(String(value)); return update.status(); }
   if (action === 'check') return update.check();
-  if (action === 'restart') { if (!mayLeave()) return update.status(); await cleanup(); if (!renameMac(true)) app.relaunch(); app.exit(0); }
+  if (action === 'restart') { if (!mayLeave()) return update.status(); const go = () => { if (go.fait) return; go.fait = true; try { if (!renameMac(true)) app.relaunch(); } catch (e) { console.error('relance', e.message); app.relaunch(); } app.exit(0); }; const garde = setTimeout(go, 6000); try { await cleanup(); } catch (e) { console.error('fermeture', e); } clearTimeout(garde); go(); }
   return update.status();
 });
 ipcMain.handle('journal', async () => { const m = update.status(); let o = 'absent'; try { const r = await fetch(OLLAMA + '/api/version', { signal: AbortSignal.timeout(1500) }); if (r.ok) o = String((await r.json()).version || 'présent').slice(0, 20); } catch { /* éteint */ } return { version: m.version, maj: m.text, appareil: `${process.platform} ${process.arch}, système ${os.release()}, ${os.cpus()[0]?.model || ''} (${os.cpus().length} cœurs)`, memoire: `${(os.totalmem() / 1e9).toFixed(0)} Go, ${(os.freemem() / 1e9).toFixed(1)} Go libres`, modele: String(settings?.model || ''), ollama: o, journal }; });
@@ -533,6 +533,7 @@ ipcMain.handle('appareils', (_e, action, ...a) => require('./appareils.js').hand
 ipcMain.handle('lieu', (_e, name, from, ask) => require('./lieu.js').find(name, from, ask));
 ipcMain.handle('photo', (_e, k, z, x, y) => require('./lieu.js').photo(k, z, x, y).catch(() => null));
 ipcMain.handle('places', async () => JSON.parse(await fs.promises.readFile(path.join(__dirname, 'astres', 'lieux.json'), 'utf8')));
+troisd.init({ list: () => { objects.init(file('objets')); return objects.list(); }, read: (id) => { objects.init(file('objets')); return objects.handle('read', id); } });
 ipcMain.handle('objects', (_e, action, value) => { objects.init(file('objets')); return objects.handle(action, value); });
 images.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('images', s); }, () => unload());
 music.init((s) => { if (win && !win.isDestroyed()) win.webContents.send('music', s); });
@@ -588,12 +589,12 @@ ipcMain.handle('openPersona', () => {
 });
 
 async function cleanup() {
-  images.stop(); videos.stop(); chanson.stop(); montage.stop(); music.stop(); aide.quit();
-  quitting = true;
-  globalShortcut.unregisterAll();
-  await freeGpu();
-  loader?.kill();
-  Object.values(children).forEach(kill);
+  quitting = true; const calme = (n, f) => { try { return f(); } catch (e) { console.error('fermeture', n, e.message); } }; // rien ne doit empêcher l'appli de se fermer
+  for (const [n, m] of Object.entries({ images, videos, chanson, montage, music })) calme(n, () => m.stop()); calme('aide', () => aide.quit()); calme('bulle', () => bulle.close());
+  calme('raccourcis', () => globalShortcut.unregisterAll());
+  for (const c of requests.values()) calme('demande', () => c.abort());
+  await Promise.race([Promise.resolve(calme('modèles', () => freeGpu())).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  calme('voix', () => loader?.kill()); for (const c of Object.values(children)) calme('programme', () => kill(c));
   cleaned = true;
 }
 
@@ -676,7 +677,7 @@ else {
     e.preventDefault();
     if (quitting || !mayLeave()) return;
     require('./presence.js').stop(); // le bot passe hors ligne tout de suite
-    await cleanup(); renameMac(false);
+    const garde = setTimeout(() => app.exit(0), 7000); await cleanup(); clearTimeout(garde); renameMac(false);
     app.quit();
   });
 }

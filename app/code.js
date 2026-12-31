@@ -308,7 +308,8 @@ globalThis.coder = (() => {
   // Une image envoyée seule : cette consigne part au modèle, elle ne s'affiche jamais
   const BROKEN = /\b(?:marche|fonctionne|demarre|s ouvre|s affiche|lance|bouge|avance|charge|repond|tire|saute|clique)(?:nt|s)? (?:toujours |plus |meme )?(?:pas|plus|mal|rien|bizarre)\b|\bbug\w*\b|\bplante\w*\b|\bcrash\w*|\bfreez\w*|\bfige\w*\b|\becran (?:noir|blanc|vide)\b|\bcorrige\w*\b|\berreurs?\b|\brepare\w*\b/;
   const ALONE = 'Code ce que montre cette image.';
-  async function send() {
+  async function send() { const was = busy; try { return await sendIt(); } catch (e) { console.error('code', e); if (busy && busy !== was) { busy = null; orb.set({ mode: 'idle' }); if (live?.m) { live.m.note = ''; if (!live.m.content) live.m.error = 'Quelque chose a planté. Redemande-moi.'; } redraw(); } } }
+  async function sendIt() {
     const tray = pieces.code, shown0 = tray.any, typed = $('ask').value.trim(); if ((!typed && !shown0) || tray.busy || busy || !canSend()) return; const text = typed || ALONE;
     const how = skills.now(text, cur?.messages || []), want = how.goal || how.rest || text, isNew = creer.fresh(want) || (!!how.id && creer.fresh(`fais ${want}`)) || (how.kept && !active) || (shown0 && creer.copy(typed)), f = isNew && active && !selection() && active.state.doc.toString().trim() ? null : active, s = f && selection(), all = f?.state.doc.toString() ?? '', sel = s && all.slice(s.from, s.to);
     const small = online() ? 200000 : localMax();

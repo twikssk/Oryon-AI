@@ -217,7 +217,7 @@ async function send() {
     listening0 = true; $('input').value = ''; grow(); talk.pause(); const chat = current; current = null; drawAll(); let r; current = chat; const going = scene.run(text); current = null; try { r = await going; } catch (e) { console.error(e); } finally { listening0 = false; }
     if (r && !r.none) { if (r.say) { $('hint').textContent = r.say; talk.read(r.spoken || r.say, undefined, undefined, 'fr').catch(console.error); } return; } current = chat; drawAll(); if (!$('input').value) $('input').value = text; else return; if (!canSend()) return; // rien trouvé : la question part au modèle, dans la discussion où l'on était
   } else if (text && !busy && !pieces.any && !skilled && scene.order(text)?.alone) {
-    const quiet = scene.order(text); if ((quiet.music || quiet.pc || quiet.chart || quiet.orbs || quiet.guild || quiet.cry || quiet.multi?.every((t) => { const q = scene.order(t); return q?.music || q?.pc || q?.chart || q?.orbs; })) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(trade.aloud(say)); } return; } // la musique ne ferme pas la discussion
+    const quiet = scene.order(text); if ((quiet.music || quiet.pc || quiet.chart || quiet.orbs || quiet.guild || quiet.cry || quiet.agent || quiet.multi?.every((t) => { const q = scene.order(t); return q?.music || q?.pc || q?.chart || q?.orbs; })) && current) { $('input').value = ''; grow(); const { say } = await scene.run(text), h = $('hint'), old = h.textContent; if (say) { h.textContent = say; setTimeout(() => { if (h.textContent === say) h.textContent = old; }, 5000); if (settings.readAloud && !talk.on) talk.read(trade.aloud(say)); } return; } // la musique ne ferme pas la discussion
     // « fais apparaître la Terre » : on revient à l'écran d'accueil pour la voir
     $('input').value = ''; grow(); current = null; drawAll(); const before = $('hint').textContent, { say } = await scene.run(text);
     if (say) $('hint').textContent = say; setTimeout(() => { if ($('hint').textContent === say) $('hint').textContent = before; }, quiet.multi ? 8000 : 4000);
@@ -243,7 +243,10 @@ function notes({ now }, { spoken, heard, cut, shown, formal }) {
 }
 // Envoie un message et renvoie la réponse. « spoken » : dit au micro, dans la langue « heard ».
 let shooting = false;
-async function sendMessage(text, { spoken, heard, cut, onText } = {}) {
+async function sendMessage(text, o) { // une erreur en route ne doit jamais laisser Oryon « occupé » pour toujours
+  const was = busy; try { return await sendIt(text, o); } catch (e) { console.error('réponse', e); if (busy && busy !== was) { busy = null; orb.set({ mode: 'idle' }); const m = current?.messages.at(-1); if (m?.role === 'assistant') { m.note = ''; if (!m.content) m.error = 'Quelque chose a planté pendant la réponse. Redemande-moi.'; } refresh(); drawAll(); save(); } return ''; }
+}
+async function sendIt(text, { spoken, heard, cut, onText } = {}) {
   if (busy || shooting) return ''; if (spoken && await into3d(text)) return ''; if (!canSend()) return '';
   let blind = ''; if (!pieces.any && pc.screen(text)) { shooting = true; if (!spoken) $('input').value = ''; const h = $('hint'), was = h.textContent; h.textContent = 'Je regarde ton écran…'; try { blind = await pc.shoot(); } catch (e) { console.error(e); blind = 'la capture n’a pas marché.'; } finally { shooting = false; if (h.textContent === 'Je regarde ton écran…') h.textContent = was; } }
   if (!current) { current = { id: crypto.randomUUID(), title: text.slice(0, 60) || 'Image', messages: [], ...projects.born() }; if (globalThis.invoque) current.messages.push(...invoque.past(current.id)); chats.unshift(current); }
@@ -386,7 +389,11 @@ function showVoices(v) {
 }
 $('voicesRetry').onclick = () => { showVoices({ state: 'loading', percent: 0 }); api.installVoices(); };
 api.onVoices(showVoices);
-$('updateNow').onclick = () => { if (!busy) api.update('restart'); };
+// Redémarrer marche toujours : une réponse en cours est arrêtée d'abord, et on voit que le clic est pris
+$('updateNow').onclick = async () => {
+  const b = $('updateNow'); if (b.disabled) return; b.disabled = true; b.textContent = 'Redémarrage…'; if (busy) { api.stop(busy.id); const end = Date.now() + 2500; while (busy && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); try { save(); } catch (e) { console.error(e); } }
+  try { await api.update('restart'); } catch (e) { console.error('redémarrage', e); } b.disabled = false; b.textContent = 'Redémarrer pour mettre à jour'; // encore là : il a choisi de garder un fichier non enregistré
+};
 $('uCheck').onclick = async () => showUpdate(await api.update('check'));
 $('uSave').onclick = async () => { const k = $('uKey').value; if (!k.trim()) return; $('uKey').value = ''; showUpdate(await api.update('key', k)); };
 $('uKey').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('uSave').click(); } };

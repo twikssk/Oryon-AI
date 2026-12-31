@@ -1,16 +1,107 @@
 {
+  "2.161.0": [
+    "🎮 Jeux 3D | « Fais un jeu de course au coucher du soleil » : voitures, ville, ombres et reflets, et Oryon l’essaie avant de te le donner. Il marche sans Internet.",
+    "🚗 Ton garage dans tes jeux | « Fais un jeu 3D avec ma Ferrari » : il prend le vrai modèle de ton garage.",
+    "📤 Envoyer un jeu | Tout le jeu dans un seul fichier, à ouvrir dans un navigateur.",
+    "💬 Il te comprend mieux | Les abréviations et les fautes passent, et les calculs ou les prix ne partent plus au mauvais endroit.",
+    "✨ Menu plus simple | Les icônes que tu utilises le plus restent, les autres sont dans « Plus ».",
+    "🔄 Redémarrer | Le bouton marche même quand Oryon est en train de répondre.",
+    "« Ouvre la calculatrice », « ouvre les paramètres Windows », « ouvre la corbeille »",
+    "Une randonnée gardée affiche son tracé dès l’ouverture"
+  ],
   "2.156.0": [
-    "🎵 Morceau IA | Une vraie chanson avec les paroles et la voix, dont du rap, créée sur ton PC. Dans Studio, le nouveau nom de Prod.",
-    "🗺️ Plan | Des randonnées partout dans le monde, avec carte, relief et fichier GPS. Il trouve aussi les lacs de France et trace leur tour.",
-    "🌦️ Météo et trajets | « Il va pleuvoir ce week-end ? », « je suis à combien de temps de Strasbourg ? » : de vraies réponses, avec ta ville retenue.",
-    "🧭 Il comprend mieux | Plus besoin de la phrase exacte : « ce son me casse les oreilles » et il baisse le volume.",
-    "🔗 Mes appareils | Retrouve tes discussions et tes projets sur tes autres ordis, chiffrés.",
-    "🎹 Boucle et Trap froide | Pars d’une boucle ou de tes propres sons, et essaie un style plus sombre.",
-    "🌒 Une ouverture et une horloge à ton goût | Six animations de démarrage et quinze horloges, dans des réglages plus clairs.",
-    "🚗 Plus rapide et plus stable | Les voitures très détaillées ne bloquent plus l’appli, et les mises à jour sont bien plus légères.",
-    "« Signaler un problème » dans Réglages > Général",
-    "La sphère reste à 60 images par seconde",
-    "Un avis prudent pour la route quand il neige"
+    "🚙 Avis route plus sûr | Oryon compte aussi la neige déjà au sol, celle de la nuit d’avant et tes horaires : « j’y vais de 11 h à 16 h ».",
+    "📏 Plus de distances inventées | Si le modèle se trompe sur une distance, Oryon vérifie sur la carte et corrige."
+  ],
+  "2.155.1": [
+    "❄️ Météo : le bon endroit | « Si j’y vais demain sans pneus neige ? » parle bien de l’endroit dont on discutait, avec un avis prudent pour la route."
+  ],
+  "2.155.0": [
+    "🌦️ La météo directe | « Il fait quel temps demain ? », « il va pleuvoir ce week-end à La Bresse ? », « je prends un manteau ce soir ? » : la vraie prévision, avec ta ville retenue. Enchaîne avec « et samedi ? »."
+  ],
+  "2.154.1": [
+    "🧭 Le bon outil, tout de suite | « J’ai envie de marcher un peu vers Gérardmer » ouvre les randonnées sans attendre le modèle."
+  ],
+  "2.154.0": [
+    "🧭 Oryon choisit mieux le bon outil | « Envie de me dégourdir les jambes vers Gérardmer », « ce son me casse les oreilles »… il comprend ce que tu veux faire, même sans commande exacte.",
+    "⚡ Mises à jour bien plus légères | Seuls les fichiers changés sont téléchargés.",
+    "🛟 Signaler un problème | Réglages > Général : un rapport à copier, sans tes discussions ni tes clés."
+  ],
+  "2.153.0": [
+    "🚗 « Je suis à combien de temps de… » | Oryon calcule la route, te demande ta ville si besoin et la retient. Lacs, cols et sommets compris.",
+    "🗣️ Les questions de trajet dites autrement | « cb de tps pr aller à… », « c loin ? », « combien de bornes »… et si la phrase reste bizarre, le modèle cherche ce que tu veux dire."
+  ],
+  "2.152.0": [
+    "🏞️ Plan trouve les lacs | Tape « lac des Corbeaux à La Bresse » : Oryon trouve le bon lac, trace son tour à pied par les vrais chemins et montre les sentiers balisés autour. Marche aussi pour les étangs, cols et sommets de France."
+  ],
+  "2.151.0": [
+    "🚗 La Lexus ne bloque plus l’appli | Les voitures faites de milliers de petits morceaux s’ouvrent sans figer la fenêtre.",
+    "🎞️ 60 images par seconde tout le temps | La sphère reste fluide même quand tu es sur une autre fenêtre."
+  ],
+  "2.150.1": [
+    "🔇 Ouverture sans son | L’option « Avec un son » est enlevée des réglages."
+  ],
+  "2.150.0": [
+    "🌒 Six ouvertures au choix | Anneaux, Hyperespace, Big bang, Éclipse, Scanner ou Le nom : une au hasard à chaque lancement, ou toujours ta préférée. Réglages > Apparence, avec un bouton « Voir »."
+  ],
+  "2.149.0": [
+    "✨ Une ouverture animée | Au lancement, la sphère se dessine en une seconde et demie, à tes couleurs. Un clic ou une touche la passe. Pour la couper : Réglages > Apparence."
+  ],
+  "2.148.0": [
+    "🕰️ Choisis ton horloge | 15 styles : aiguilles, chiffres romains, néon, panneau de gare, orbites, en lettres… Clique sur l’heure de l’accueil. Tu peux y ajouter les secondes, l’heure d’une autre ville, un compte à rebours ou la phase de la lune.",
+    "⚙️ Des réglages épurés | Moins de rubriques, des phrases plus courtes, et plus de bouton « Enregistrer » : chaque changement est gardé tout de suite.",
+    "🗺️ Randonnées s’appelle « Plan » | Même chose dedans, juste un nom plus simple dans le menu."
+  ],
+  "2.147.2": [
+    "🎹 Bouton « Boucle » | « Partir d’une boucle » s’appelle maintenant « Boucle », dans Studio."
+  ],
+  "2.147.1": [
+    "📥 Importer comprend ce que tu lui donnes | Un kick ou une 808 prend la place de celui de la prod, une boucle se cale au tempo. Seule une prod entière ouvre l’onglet Voix."
+  ],
+  "2.147.0": [
+    "🎹 Boucle | Dans Studio, bouton « Boucle » : choisis une vraie mélodie (WAV ou MP3) : Oryon trouve son tempo et sa tonalité, puis pose la batterie et la 808 autour, avec intro étouffée et refrains.",
+    "🥁 Ton kit partout | Ajoute tes kicks, caisses claires, charleys et 808 dans « Mes sons » : ils remplacent les sons d’Oryon dans ces prods. « Mettre mon kit sur cette prod » marche aussi sur les autres."
+  ],
+  "2.146.0": [
+    "🖤 Trap froide, vraiment sombre | Fini les petits synthés joyeux : accords de piano tenus, guitare lente en boucle, mélodie de quelques notes longues, toujours en mineur. Morceau IA reste aussi en mineur pour le rap."
+  ],
+  "2.145.0": [
+    "🧊 Trap froide | Nouveau style dans Studio, réglé sur une vraie prod : 130 BPM, énorme sub, boucle de synthé qui tourne sans arrêt, batterie clairsemée. Morceau IA s’en sert aussi pour le rap et la trap."
+  ],
+  "2.144.1": [
+    "💎 Morceau IA en XL sur Mac aussi | À partir de 16 Go de mémoire. C’est plus lent que sur un PC avec une grosse carte graphique.",
+    "🏷️ Des titres différents | Chaque morceau a son propre titre, tiré des paroles."
+  ],
+  "2.144.0": [
+    "💎 Morceau IA en XL | Sur PC avec une carte graphique d’au moins 10 Go : un modèle deux fois plus gros, pour un meilleur son et une voix plus nette. Choisis « XL » sous les réglages."
+  ],
+  "2.143.0": [
+    "🎤 Façon de rapper | Dans Morceau IA, écris « Ninho, La Gui, Koba LaD, PNL » : Oryon reprend le débit, l’ambiance, les instruments et le tempo de ce genre de rap, avec une voix inventée. Avec plusieurs noms, chaque version a son style."
+  ],
+  "2.142.4": [
+    "📌 Trois petits points sur tes morceaux | Dans Morceau IA, le bouton « ⋯ » (ou un clic droit) permet d’épingler, renommer ou supprimer un morceau. Les épinglés restent en haut."
+  ],
+  "2.142.3": [
+    "🎤 Morceau IA sait rapper | Avec Rap, Trap ou Drill, la voix doit rapper au lieu de chanter : description, couplets, débit et tempo sont adaptés. Pour un refrain chanté, prends « Rap mélodique »."
+  ],
+  "2.142.2": [
+    "⏯️ Pause et volume dans Morceau IA | Un bouton Lecture / Pause (ou la barre d’espace) et une barre pour régler le son, qui garde ton réglage."
+  ],
+  "2.142.1": [
+    "🎵 Morceau IA réparé | La création s’arrêtait tout de suite avec un message d’erreur. Les paroles collées sont aussi mieux découpées en couplets et refrains."
+  ],
+  "2.142.0": [
+    "🎵 Morceau IA | Dans Studio (l’ancien « Prod »), bouton « ♪ Morceau IA », ou dis « fais une chanson triste sur la pluie » : l’IA écrit les paroles, joue et chante un morceau entier, sur ton ordinateur et sans limite. Tu peux le prolonger, refaire un passage, l’enregistrer en MP3 ou le mettre dans Studio.",
+    "🎛️ Prod devient Studio | La catégorie a changé de nom. Tes prods sont toujours là.",
+    "🍎 Le bon nom sur Mac | L’appli installée s’appelait encore « TWIKS AI ». Elle devient « Oryon AI » toute seule après une fermeture."
+  ],
+  "2.141.1": [
+    "🔒 Code de liaison plus sûr | Scanné par erreur avec l’appareil photo du téléphone, le code de « Mes appareils » n’est plus envoyé à un moteur de recherche."
+  ],
+  "2.141.0": [
+    "🥾 Randonnées partout dans le monde | Dis « trouve une rando facile près de Gérardmer » ou « montre le GR 20 » : carte, relief, durée, étapes par jour, feuille de route, météo et fichier GPX.",
+    "📏 Les vraies distances | « C’est à combien de kilomètres de Nancy ? » : la distance et le temps de trajet sont calculés sur la carte, plus devinés.",
+    "🔗 Mes appareils | Réglages > Mes appareils : tes ordis et ton téléphone partagent les mêmes discussions, projets, prods et souvenirs. Tout est chiffré."
   ],
   "2.140.0": [
     "🎚️ Tes propres sons dans Prod | Bouton « Mes sons » : ajoute tes kicks, 808, mélodies et boucles. Oryon devine à quoi chacun sert, trouve sa note, et le joue dans ta prod. Ils restent dans ta liste pour les prochaines."

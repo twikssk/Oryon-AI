@@ -51,4 +51,4 @@ async function handle(action, v) {
   if (action === 'remove') { fs.rmSync(at(v), { force: true }); return save(list().filter((o) => o.id !== v)); }
   throw new Error('action inconnue');
 }
-module.exports = { unzip, handle, init: (d) => { dir = d; }, pack };
+module.exports = { unzip, handle, list, init: (d) => { dir = d; }, pack };

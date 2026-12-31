@@ -22,6 +22,7 @@ const THING = /\b(?:planetes?|terre|lune|soleil|mars|jupiter|saturne|venus|mercu
 const HERE = /\b(?:cette|la|sa|ma) (?:voiture|bagnole|caisse|ville|planete)\b|\bce (?:graphique|pays|village|monument)\b|\b(?:a l |sur l |ton |mon )ecran\b|\b(?:qu est ce que tu (?:affiches|montres)|c est quoi ca|c est laquelle)\b/, TALKS = /^(?:(?:ok|et|dis|dis moi|oryon|orion) )*(?:comment|pourquoi|qu est ce|quel|quelle|quels|quelles|combien|qui|raconte|ecris|redige|explique|traduis|resume|parle)\b/, CODE = /\b(?:script|code|coder|python|javascript|html|css|site|fonction|programme|bot|fichiers?|tableau|mail|lettre|texte|recette|liste)\b/;
 // La phrase demande-t-elle d'agir sur Oryon ? screen : ce qui est affiché en ce moment
 function wants(text, screen) {
+  if (require('./parler').libre(text)) return false;
   const n = flat(text).replace(/\b(?:comment )?(?:ca|tu) (?:va|vas)(?: bien)?\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!n || n.length > 260 || CODE.test(n)) return false; if (screen && HERE.test(n)) return true; if (TALKS.test(n)) return false; const act = DO.test(n) || WISH.test(n); if (!act) return false; if (THING.test(n)) return true;
   return !!screen && DO.test(n) && n.split(' ').length <= 9 && /\b(?:la|le|les|l|ca|en|plus|moins|autre|encore|dessus|dedans)\b/.test(n) && !/\b(?:rappel\w*|rendez vous|minuteur|reveil|tomate|manger|dormir|travail)\b/.test(n); // « mets-la en bleu », « tourne-la un peu »
 }

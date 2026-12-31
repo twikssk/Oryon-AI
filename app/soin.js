@@ -1,5 +1,6 @@
 // Avant d'enregistrer du code : on le vérifie (verif.js), et s'il y a des erreurs le modèle les corrige, puis on revérifie. 3 tours au plus.
-const { check, say: line } = require('./verif'), creer = require('./creer');
+const { check, say: line } = require('./verif'), creer = require('./creer'), troisd = require('./troisd');
+const net3 = (l) => l.map((f) => { if (!/\.html?$/i.test(f.name)) return f; const t = troisd.tidy(f.text); return t === f.text ? f : { ...f, text: t }; });
 const quote = (f) => { let q = '```'; while (f.text.includes(q)) q += '`'; return `${f.name} :\n${q}${f.name.split('.').pop()}\n${f.text}${f.text.endsWith('\n') ? '' : '\n'}${q}`; };
 const ASK = (files, errors, n, old) => `J'ai vérifié ton code, et il y a ${errors.length > 1 ? `${errors.length} erreurs` : 'une erreur'} :
 ${errors.map(line).join('\n')}
@@ -38,15 +39,16 @@ function bring(errors, old) { const l = errors.flatMap((e) => e.lost || []); if 
 // say(messages, autre) rend le texte du modèle. Renvoie { state, files, fixes, errors, first, tried }.
 async function heal({ files, question, exist = [], old = null }, { say, step, bulle, signal, max = 5 }) {
   const look = async (l) => { try { const r = await check(l, { exist, bulle }); if (old && l.length === 1) r.errors = [...lost(old, l[0], question), ...r.errors]; return r; } catch (e) { console.error('vérification', e); return { errors: [], tried: false, read: false }; } };
+  const sent0 = files; files = net3(files); const tidied = files.some((f, i) => f !== sent0[i]);
   step('Je vérifie le code…'); let now = await look(files), best = { files, ...now }, fixes = 0; const solved = [], first = now.errors.length, tale = new Map(); let same = 0; if (!now.read) return { state: 'non' };
   for (let n = 1; n <= max && best.errors.length; n++) {
     if (signal?.aborted || same > 2) break; step(`${best.errors.length > 1 ? `${best.errors.length} erreurs trouvées` : 'Une erreur trouvée'}, je corrige (${n}/${max})…`);
     const wanted = new Set(best.errors.map((e) => e.file)), sent = best.files.filter((f) => wanted.has(f.name)); let t;
     try { t = await say([{ role: 'user', content: `Ma demande : ${question.slice(0, 3000)}\n\n${ASK(sent, best.errors, n, bring(best.errors, old))}` }], same > 0); } catch (e) { if (!signal?.aborted) console.error('correction', e.message); break; }
-    const cut = sent.length === 1 && patch(sent[0].text, t), next = cut ? best.files.map((f) => (f.name === sent[0].name ? { ...f, text: cut } : f)) : merge(best.files, t, wanted); if (!next || tale.has(next.map((f) => f.text).join('\0'))) { same++; continue; } tale.set(next.map((f) => f.text).join('\0'), 1); step('Je revérifie…'); now = await look(next);
+    const cut = sent.length === 1 && patch(sent[0].text, t), made = cut ? best.files.map((f) => (f.name === sent[0].name ? { ...f, text: cut } : f)) : merge(best.files, t, wanted), next = made && net3(made); if (!next || tale.has(next.map((f) => f.text).join('\0'))) { same++; continue; } tale.set(next.map((f) => f.text).join('\0'), 1); step('Je revérifie…'); now = await look(next);
     if (now.errors.length < best.errors.length || (now.errors.length === best.errors.length && now.errors.some((e, i) => e.msg !== best.errors[i].msg))) { const left = new Set(now.errors.map((e) => e.msg)), text = (l, f) => l.find((x) => x.name === f)?.text || ''; for (const e of best.errors) if (!left.has(e.msg)) solved.push({ error: e, was: text(best.files, e.file), now: text(next, e.file) }); best = { files: next, ...now }; fixes = n; same = 0; } else same++; // ce qu'il vient d'apprendre
   }
   const left = best.errors.length; let keep = false; if (left && old && files.length === 1 && !signal?.aborted) { step('Je compare avec ton fichier…'); const was = await look([{ name: files[0].name, text: old }]); keep = was.errors.length < left; } // ne jamais remplacer un fichier qui marche par un fichier cassé
-  return { ...(keep && { keep }), state: left ? 'ko' : 'ok', files: fixes ? best.files : null, fixes, first, solved, tried: best.tried, ...(best.game && { game: best.game }), errors: best.errors.slice(0, 5).map((e) => ({ file: e.file, line: e.line || 0, msg: e.msg })) };
+  return { ...(keep && { keep }), state: left ? 'ko' : 'ok', files: fixes || tidied ? best.files : null, fixes, first, solved, tried: best.tried, ...(best.game && { game: best.game }), errors: best.errors.slice(0, 5).map((e) => ({ file: e.file, line: e.line || 0, msg: e.msg })) };
 }
 module.exports = { heal, merge, patch, lost };
